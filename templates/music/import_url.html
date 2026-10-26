@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Add from URL{% endblock %}
+
+{% block content %}
+<div class="page-container narrow">
+    <div class="page-header">
+        <div class="page-title-wrap">
+            <h1 class="page-title">Add Audio from URL</h1>
+            <p class="page-subtitle">Paste a supported URL to download and convert the audio directly to your library.</p>
+        </div>
+    </div>
+
+    <!-- Legal & Security Notice -->
+    <div class="alert-box alert-info">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <span>
+            <strong>Legal Notice:</strong> Please only import audio content that you own or have explicit legal rights and permission to download. Hybrid strictly respects copyright regulations.
+        </span>
+    </div>
+
+    <!-- Import Form Card -->
+    <div class="card animate-fade-in">
+        <form id="urlImportForm" action="{{ url_for('music.import_url') }}" method="POST" onsubmit="handleUrlImportSubmit(event)">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="form-group">
+                <label for="urlInput" class="form-label">Audio / Video URL</label>
+                <div class="input-icon-wrapper">
+                    <input type="url" id="urlInput" name="url" class="form-input" 
+                           placeholder="https://www.youtube.com/watch?v=... or other supported link" 
+                           value="{{ url or '' }}" required autofocus>
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="2" y1="12" x2="22" y2="12"></line>
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; flex-wrap: wrap; gap: 6px;">
+                    <span class="field-hint">Supports YouTube, SoundCloud, and standard web audio streams</span>
+                    {% if current_user.has_unlimited %}
+                    <span class="badge badge-subscribed">Unlimited Storage</span>
+                    {% else %}
+                    <span class="badge badge-free">Free Limit: 500 MB</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="targetPlaylistSelect" class="form-label">Add to Playlist (Optional)</label>
+                <select id="targetPlaylistSelect" name="playlist_id" class="form-select">
+                    <option value="">-- None (Add to Library only) --</option>
+                    {% for pl in playlists %}
+                    <option value="{{ pl.id }}">{{ pl.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Loading Spinner Indicator (Initially hidden) -->
+            <div id="importLoadingState" class="import-loading-state" style="display: none;">
+                <div class="spinner"></div>
+                <div class="loading-text-group">
+                    <span class="loading-title">Downloading and extracting audio...</span>
+                    <span class="loading-subtitle">This may take 15–45 seconds depending on track length and connection speed.</span>
+                </div>
+            </div>
+
+            <div class="form-actions-row">
+                <button type="submit" class="btn btn-primary btn-lg btn-block" id="btnSubmitImport">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Import Audio to Library</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function handleUrlImportSubmit(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmitImport');
+    const loadingState = document.getElementById('importLoadingState');
+    const urlInput = document.getElementById('urlInput');
+    const playlistSelect = document.getElementById('targetPlaylistSelect');
+
+    const url = urlInput ? urlInput.value.trim() : '';
+    if (!url) {
+        showToast('Please enter a media URL.', 'warning');
+        return;
+    }
+
+    btn.disabled = true;
+    if (loadingState) loadingState.style.display = 'flex';
+
+    const formData = new FormData();
+    formData.append('url', url);
+    formData.append('csrf_token', getCsrfToken());
+    if (playlistSelect && playlistSelect.value) {
+        formData.append('playlist_id', playlistSelect.value);
+    }
+
+    const res = await fetchWithCsrf('/import-url', {
+        method: 'POST',
+        body: formData
+    });
+
+    btn.disabled = false;
+    if (loadingState) loadingState.style.display = 'none';
+
+    if (res.ok && res.data.success) {
+        showToast(res.data.message || 'Audio imported successfully!', 'success');
+        if (window.navigateTo) {
+            window.navigateTo('/songs');
+        } else {
+            window.location.href = '/songs';
+        }
+    } else {
+        showToast(res.data.error || 'Failed to import audio.', 'error');
+    }
+}
+</script>
+{% endblock %}

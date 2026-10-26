@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}404 - Page Not Found{% endblock %}
+
+{% block content %}
+<div class="page-container center-content">
+    <div class="error-card animate-fade-in">
+        <span class="error-code-badge">404</span>
+        <h1 class="error-title">Page or Resource Not Found</h1>
+        <p class="error-text">{{ error_message or "The page or song track you are looking for does not exist or has been moved." }}</p>
+        <div class="error-actions">
+            <a href="{{ url_for('music.home') }}" class="btn btn-primary">Return to Home</a>
+            <a href="{{ url_for('music.songs') }}" class="btn btn-secondary">My Songs</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

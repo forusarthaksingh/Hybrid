@@ -1,0 +1,14 @@
+<svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="200" height="200" rx="12" fill="url(#coverGrad)"/>
+  <circle cx="100" cy="100" r="44" stroke="#ffffff" stroke-opacity="0.15" stroke-width="6"/>
+  <circle cx="100" cy="100" r="16" fill="#8B5CF6" fill-opacity="0.4"/>
+  <path d="M92 120V80l24 10v30" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="86" cy="120" r="6" fill="#ffffff"/>
+  <circle cx="110" cy="116" r="6" fill="#ffffff"/>
+  <defs>
+    <linearGradient id="coverGrad" x1="0" y1="0" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#181824"/>
+      <stop offset="1" stop-color="#11111a"/>
+    </linearGradient>
+  </defs>
+</svg>

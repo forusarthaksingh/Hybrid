@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}System Administration{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="page-title-wrap">
+            <div class="admin-badge-pill">ADMINISTRATOR CONTROL</div>
+            <h1 class="page-title">System Health & User Management</h1>
+            <p class="page-subtitle">Monitor server storage usage, database records, and manage accounts.</p>
+        </div>
+    </div>
+
+    <!-- Metrics Grid -->
+    <div class="admin-metrics-grid">
+        <div class="metric-card animate-fade-in">
+            <div class="metric-icon-box icon-purple">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricTotalUsers">{{ total_users }}</span>
+                <span class="metric-label">Registered Users</span>
+            </div>
+        </div>
+
+        <div class="metric-card animate-fade-in">
+            <div class="metric-icon-box icon-blue">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricTotalSongs">{{ total_songs }}</span>
+                <span class="metric-label">Audio Tracks</span>
+            </div>
+        </div>
+
+        <div class="metric-card animate-fade-in">
+            <div class="metric-icon-box icon-green">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricTotalPlaylists">{{ total_playlists }}</span>
+                <span class="metric-label">Playlists</span>
+            </div>
+        </div>
+
+        <div class="metric-card animate-fade-in">
+            <div class="metric-icon-box icon-orange">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value">{{ storage_mb }} MB</span>
+                <span class="metric-label">Disk Storage</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Users Management Section -->
+    <div class="section-block">
+        <div class="section-header">
+            <div class="section-title-wrap">
+                <h2 class="section-title">User Accounts</h2>
+                <p class="section-desc">Manage accounts, observe storage consumption, or revoke access.</p>
+            </div>
+        </div>
+
+        <div class="tracks-table-container">
+            <table class="tracks-table admin-users-table" id="adminUsersTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Plan Quota</th>
+                        <th>Tracks</th>
+                        <th>Playlists</th>
+                        <th>Storage Used</th>
+                        <th>Joined</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in users %}
+                    <tr id="userRow-{{ u.id }}">
+                        <td>#{{ u.id }}</td>
+                        <td>
+                            <div class="user-cell-meta">
+                                <span class="user-cell-name">{{ u.username }}</span>
+                                <span class="user-cell-email">{{ u.email }}</span>
+                            </div>
+                        </td>
+                        <td>
+                            {% if u.is_admin %}
+                            <span class="badge badge-admin">ADMIN</span>
+                            {% else %}
+                            <span class="badge badge-default">LISTENER</span>
+                            {% endif %}
+                        </td>
+                        <td id="userPlanCell-{{ u.id }}">
+                            {% if u.is_admin %}
+                            <span class="badge badge-admin" title="Administrator account has unlimited quota">UNLIMITED (ADMIN)</span>
+                            {% elif u.is_subscribed %}
+                            <span class="badge badge-subscribed" id="subBadge-{{ u.id }}">SUBSCRIBED (UNLIMITED)</span>
+                            {% else %}
+                            <span class="badge badge-free" id="subBadge-{{ u.id }}">FREE (500 MB)</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ u.song_count }}</td>
+                        <td>{{ u.playlist_count }}</td>
+                        <td>{{ (u.total_storage_bytes / (1024 * 1024))|round(1) }} MB</td>
+                        <td>{{ u.created_at[:10] }}</td>
+                        <td>
+                            {% if u.id == current_admin_id %}
+                            <span class="badge-self">Current Session</span>
+                            {% else %}
+                            <div class="user-action-buttons">
+                                {% if not u.is_admin %}
+                                    {% if u.is_subscribed %}
+                                    <button class="btn btn-sm btn-sub-toggle btn-sub-revoke" id="btnSubToggle-{{ u.id }}" 
+                                            onclick="toggleUserSubscription({{ u.id }}, false, '{{ u.username|escape }}')">
+                                        Revoke Unlimited
+                                    </button>
+                                    {% else %}
+                                    <button class="btn btn-sm btn-sub-toggle btn-sub-grant" id="btnSubToggle-{{ u.id }}" 
+                                            onclick="toggleUserSubscription({{ u.id }}, true, '{{ u.username|escape }}')">
+                                        Grant Unlimited
+                                    </button>
+                                    {% endif %}
+                                {% endif %}
+                                <button class="btn btn-sm btn-danger-outline" 
+                                        onclick="promptDeleteUser({{ u.id }}, '{{ u.username|escape }}', {{ u.song_count }})">
+                                    Delete Account
+                                </button>
+                            </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Confirm Delete User -->
+<div class="modal-backdrop" id="deleteUserModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title text-danger">Permanently Delete User</h3>
+            <button class="modal-close-btn" onclick="closeDeleteUserModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p>Are you sure you want to permanently delete user <strong id="deleteTargetUsername"></strong>?</p>
+            <div class="alert-box alert-danger">
+                <strong>Warning:</strong> This action is irreversible. All associated audio files (<span id="deleteTargetTracks">0</span> tracks), playlists, and database records will be permanently purged from the server disk.
+            </div>
+            <input type="hidden" id="deleteTargetUserId">
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeDeleteUserModal()">Cancel</button>
+            <button type="button" class="btn btn-danger" id="btnConfirmDeleteUser" onclick="executeDeleteUser()">Confirm Deletion</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

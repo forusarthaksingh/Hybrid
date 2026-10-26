@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}{{ playlist.name }}{% endblock %}
+
+{% block content %}
+<div class="page-container" id="playlistDetailPage" data-playlist-id="{{ playlist.id }}">
+    <!-- Playlist Header Banner -->
+    <div class="playlist-detail-header animate-fade-in">
+        <div class="playlist-hero-artwork">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#b3b3b3" stroke-width="1.8">
+                <line x1="8" y1="6" x2="21" y2="6"></line>
+                <line x1="8" y1="12" x2="21" y2="12"></line>
+                <line x1="8" y1="18" x2="21" y2="18"></line>
+                <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+        </div>
+        <div class="playlist-hero-meta">
+            <span class="playlist-label">PLAYLIST</span>
+            <h1 class="playlist-hero-title" id="playlistHeroTitle">{{ playlist.name }}</h1>
+            <div class="playlist-stats-row">
+                {% set total_sec = playlist.total_duration|int %}
+                {% set mins = (total_sec // 60) %}
+                {% set hrs = (mins // 60) %}
+                {% if hrs > 0 %}
+                    <span>{{ hrs }} hr {{ mins % 60 }} min</span>
+                {% else %}
+                    <span>{{ mins }} min {{ total_sec % 60 }} sec</span>
+                {% endif %}
+            </div>
+            <div class="playlist-hero-actions">
+                {% if songs %}
+                <button class="spotify-hero-play-btn" onclick="playCurrentPlaylist({{ playlist.id }})" id="btnPlayPlaylist" title="Play {{ playlist.name }}" aria-label="Play {{ playlist.name }}">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#000000">
+                        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                    </svg>
+                </button>
+                {% endif %}
+                <button class="btn btn-secondary" onclick="openAddSongsModal()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Add Songs</span>
+                </button>
+                <a href="{{ url_for('music.youtube_search', playlist_id=playlist.id) }}" class="btn btn-secondary" title="Search and save directly into this playlist">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <line x1="21" y1="21" x2="16" y2="16"></line>
+                        <polygon points="9.5 8.5 13.5 11 9.5 13.5 9.5 8.5" fill="currentColor"></polygon>
+                    </svg>
+                    <span>Search</span>
+                </a>
+                <button class="btn btn-secondary" onclick="openRenamePlaylistModal({{ playlist.id }}, '{{ playlist.name|escape }}')">
+                    Rename
+                </button>
+                <button class="btn btn-secondary text-danger" onclick="confirmDeletePlaylist({{ playlist.id }}, '{{ playlist.name|escape }}')">
+                    Delete Playlist
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tracks in Playlist -->
+    {% if songs %}
+    <div class="tracks-table-container">
+        <table class="tracks-table" id="playlistTracksTable">
+            <thead>
+                <tr>
+                    <th class="th-reorder">Order</th>
+                    <th class="th-play">#</th>
+                    <th class="th-title">Title</th>
+                    <th class="th-artist">Artist</th>
+                    <th class="th-album">Album</th>
+                    <th class="th-duration">Duration</th>
+                    <th class="th-actions">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="sortableTracksBody">
+                {% for song in songs %}
+                <tr class="track-row playlist-track-item" data-song-id="{{ song.id }}" data-song-title="{{ song.title }}" data-song-artist="{{ song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=song.id) }}" data-song-lyrics="{{ song.lyrics or '' }}">
+                    <td class="td-reorder">
+                        <div class="reorder-btns">
+                            <button class="btn-arrow" onclick="moveTrackPosition(this, -1)" title="Move track up" aria-label="Move up">▲</button>
+                            <button class="btn-arrow" onclick="moveTrackPosition(this, 1)" title="Move track down" aria-label="Move down">▼</button>
+                        </div>
+                    </td>
+                    <td class="td-play">
+                        <button class="track-play-btn" onclick="playSongFromElement(this.closest('.track-row'))" aria-label="Play track {{ song.title }}">
+                            <span class="track-number">{{ loop.index }}</span>
+                            <svg class="track-play-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                            </svg>
+                        </button>
+                    </td>
+                    <td class="td-title">
+                        <div class="track-meta-cell">
+                            <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-table-thumb" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                            <span class="track-cell-title">{{ song.title }}</span>
+                        </div>
+                    </td>
+                    <td class="td-artist">{{ song.artist }}</td>
+                    <td class="td-album">{{ song.album }}</td>
+                    <td class="td-duration">
+                        {% set mins = (song.duration // 60)|int %}
+                        {% set secs = (song.duration % 60)|int %}
+                        {{ mins }}:{{ "%02d"|format(secs) }}
+                    </td>
+                    <td class="td-actions">
+                        <button class="btn-icon text-danger" onclick="removeSongFromPlaylist({{ playlist.id }}, {{ song.id }})" title="Remove from playlist" aria-label="Remove track">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state-card">
+        <div class="empty-state-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.5">
+                <line x1="8" y1="6" x2="21" y2="6"></line>
+                <line x1="8" y1="12" x2="21" y2="12"></line>
+                <line x1="8" y1="18" x2="21" y2="18"></line>
+                <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+        </div>
+        <h3>This playlist is empty</h3>
+        <p>Add tracks from your music library to start listening to this playlist.</p>
+        <button class="btn btn-primary" onclick="openAddSongsModal()">Add Songs to Playlist</button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Modal: Add Songs from Library -->
+<div class="modal-backdrop" id="addSongsModal">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-header">
+            <h3 class="modal-title">Add Songs to "{{ playlist.name }}"</h3>
+            <button class="modal-close-btn" onclick="closeAddSongsModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            {% if all_user_songs %}
+            <div class="add-songs-filter-box">
+                <input type="text" id="filterLibraryInput" class="form-input" placeholder="Search your songs..." oninput="filterLibrarySongs(this.value)">
+            </div>
+            <div class="available-songs-list" id="availableSongsList">
+                {% for s in all_user_songs %}
+                <div class="available-song-row" data-song-id="{{ s.id }}" data-search-text="{{ s.title|lower }} {{ s.artist|lower }}">
+                    <div class="available-song-meta">
+                        <span class="available-song-title">{{ s.title }}</span>
+                        <span class="available-song-artist">{{ s.artist }}</span>
+                    </div>
+                    <button class="btn btn-sm btn-secondary btn-add-track" onclick="addTrackToThisPlaylist({{ playlist.id }}, {{ s.id }}, this)">
+                        + Add
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-state-text">No tracks in catalog yet. Search songs to get started.</p>
+            {% endif %}
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-primary" onclick="closeAddSongsModal()">Done</button>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Modal -->
+<div class="modal-backdrop" id="renamePlaylistModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title">Rename Playlist</h3>
+            <button class="modal-close-btn" onclick="closeRenamePlaylistModal()">&times;</button>
+        </div>
+        <form id="renamePlaylistForm" onsubmit="submitRenamePlaylist(event)">
+            <input type="hidden" id="renamePlaylistId">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="renamePlaylistName" class="form-label">New Name</label>
+                    <input type="text" id="renamePlaylistName" class="form-input" maxlength="100" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeRenamePlaylistModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/playlists.js') }}"></script>
+{% endblock %}

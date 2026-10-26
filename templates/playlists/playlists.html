@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}My Playlists{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="page-title-wrap">
+            <h1 class="page-title">My Playlists</h1>
+            <p class="page-subtitle">Organize and curate your favorite tracks into custom collections</p>
+        </div>
+        <button class="btn btn-primary" onclick="openCreatePlaylistModal()" id="btnNewPlaylist">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>New Playlist</span>
+        </button>
+    </div>
+
+    {% if playlists %}
+    <div class="playlists-grid">
+        {% for pl in playlists %}
+        <div class="playlist-card" id="playlistCard-{{ pl.id }}">
+            <div class="playlist-card-artwork" onclick="navigateTo('{{ url_for('playlists.view_playlist', playlist_id=pl.id) }}')">
+                <div class="playlist-card-icon">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#b3b3b3" stroke-width="1.8">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
+                </div>
+                <button class="playlist-floating-play-btn" onclick="event.stopPropagation(); playCurrentPlaylist({{ pl.id }});" title="Play {{ pl.name }}" aria-label="Play playlist {{ pl.name }}">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="#000000">
+                        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                    </svg>
+                </button>
+            </div>
+            <div class="playlist-card-body">
+                <div class="playlist-card-info" onclick="navigateTo('{{ url_for('playlists.view_playlist', playlist_id=pl.id) }}')">
+                    <h3 class="playlist-name" id="plName-{{ pl.id }}">{{ pl.name }}</h3>
+                    <span class="playlist-track-count">Playlist</span>
+                </div>
+                <div class="playlist-card-menu">
+                    <div class="action-dropdown-wrapper">
+                        <button class="track-action-btn" onclick="toggleDropdown(this)" aria-label="Playlist options">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="1"></circle>
+                                <circle cx="12" cy="5" r="1"></circle>
+                                <circle cx="12" cy="19" r="1"></circle>
+                            </svg>
+                        </button>
+                        <div class="dropdown-menu">
+                            <button onclick="openRenamePlaylistModal({{ pl.id }}, '{{ pl.name|escape }}')" class="dropdown-item">Rename</button>
+                            <div class="dropdown-divider"></div>
+                            <button onclick="confirmDeletePlaylist({{ pl.id }}, '{{ pl.name|escape }}')" class="dropdown-item text-danger">Delete</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state-card">
+        <div class="empty-state-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.5">
+                <line x1="8" y1="6" x2="21" y2="6"></line>
+                <line x1="8" y1="12" x2="21" y2="12"></line>
+                <line x1="8" y1="18" x2="21" y2="18"></line>
+                <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+        </div>
+        <h3>No playlists yet</h3>
+        <p>Create your first playlist and start gathering tracks for any mood or occasion.</p>
+        <button class="btn btn-primary" onclick="openCreatePlaylistModal()">Create Playlist</button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Create Playlist Modal -->
+<div class="modal-backdrop" id="createPlaylistModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title">Create New Playlist</h3>
+            <button class="modal-close-btn" onclick="closeCreatePlaylistModal()">&times;</button>
+        </div>
+        <form id="createPlaylistForm" onsubmit="submitCreatePlaylist(event)">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="newPlaylistName" class="form-label">Playlist Name</label>
+                    <input type="text" id="newPlaylistName" class="form-input" placeholder="e.g. Synthwave Night" maxlength="100" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeCreatePlaylistModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Playlist</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Rename Playlist Modal -->
+<div class="modal-backdrop" id="renamePlaylistModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title">Rename Playlist</h3>
+            <button class="modal-close-btn" onclick="closeRenamePlaylistModal()">&times;</button>
+        </div>
+        <form id="renamePlaylistForm" onsubmit="submitRenamePlaylist(event)">
+            <input type="hidden" id="renamePlaylistId">
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="renamePlaylistName" class="form-label">New Name</label>
+                    <input type="text" id="renamePlaylistName" class="form-input" maxlength="100" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeRenamePlaylistModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/playlists.js') }}"></script>
+{% endblock %}
