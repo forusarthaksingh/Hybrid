@@ -227,11 +227,11 @@ You do **not** need to manually create `music.db` or run SQLite migration script
 2. Initializes `database/music.db` with WAL mode and foreign key constraints enabled.
 3. Executes `database/schema.sql` and applies any needed schema migrations.
 4. Provisions the initial administrator account from `.env`.
-5. Binds the server to `0.0.0.0:5000` and displays both the local loopback and LAN IP for mobile streaming.
+5. Binds the server to `0.0.0.0:80` and displays both the local loopback and LAN IP for mobile streaming.
 
 Open your browser at:
 ```
-http://127.0.0.1:5000
+http://127.0.0.1
 ```
 
 ---
@@ -259,23 +259,6 @@ The test suite validates:
 
 ---
 
-## Desktop Application & Packaging
-
-Hybrid can run as a standalone desktop application using `pywebview`:
-
-### Run as Desktop App
-```bash
-python desktop_app.py
-```
-
-### Build Standalone Windows Executable
-To package Hybrid into a standalone `.exe`:
-```bash
-python build_exe.py
-```
-The compiled executable will be placed in the `dist/` directory.
-
----
 
 ## Production Deployment Guide (Linux / Nginx)
 
