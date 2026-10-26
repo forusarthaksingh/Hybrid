@@ -32,10 +32,8 @@ No Node.js runtime, npm packages, or external frontend frameworks (React, Vue, A
 - **Production & Testing Server CLI Modes**:
   - `python app.py --test`: Starts development server with Werkzeug and debug mode enabled.
   - `python app.py --prod`: Starts high-concurrency WSGI production server with Waitress (debug disabled).
-  - `python app.py`: Defaults to production server mode for security and stability.
-- **Desktop Application Packaging**:
-  - Native desktop window wrapper using `pywebview` in `desktop_app.py`.
-  - Single-command Windows executable builder via `build_exe.py` (PyInstaller).
+  - Flexible binding with `--host` and `--port` parameters.
+  - Defaults to production server mode if no flag is provided.
 - **Defense-in-Depth Security**:
   - Scrypt / PBKDF2 password hashing via Werkzeug.
   - HttpOnly, SameSite session cookies.
@@ -56,8 +54,6 @@ No Node.js runtime, npm packages, or external frontend frameworks (React, Vue, A
 Hybrid/
 ├── app.py                     # Application factory & CLI server mode launcher (--test, --prod)
 ├── config.py                  # Environment-driven configuration (Config, TestConfig)
-├── desktop_app.py             # Desktop application wrapper (pywebview)
-├── build_exe.py               # PyInstaller standalone executable build script
 ├── requirements.txt           # Production and testing Python dependencies
 ├── .env.example               # Example environment configuration template
 ├── .env                       # Active environment configuration
@@ -204,22 +200,76 @@ RATELIMIT_ENABLED=True
 
 ---
 
-## Server Modes & Running the Application
+## Server Execution & CLI Options
 
-Hybrid provides built-in CLI flags for starting either a production WSGI server or a development testing server:
+Hybrid includes built-in command-line arguments to easily toggle between **Production** and **Testing** server environments, and to bind to custom **network hosts** and **ports**.
 
-### Production Server (Default)
-Runs with the production-grade **Waitress WSGI** server with debug mode disabled:
+### Server Modes Comparison
+
+| Mode | CLI Flag | Aliases | Server WSGI Engine | Debug Mode | Use Case |
+|------|----------|---------|---------------------|------------|----------|
+| **Production** *(Default)* | `--prod` | `-p`, `--production` | **Waitress** | Disabled | High-concurrency production serving, hardened security, and LAN streaming |
+| **Testing / Dev** | `--test` | `-t`, `--testing`, `--dev` | **Werkzeug** | Enabled | Development, live code reloading, and interactive stack-trace debugger |
+
+> **Important**: If you run `python app.py` without any mode flag, Hybrid automatically defaults to **Production mode** (`--prod`) for security and performance.
+
+---
+
+### Host and Port Options
+
+You can configure the host interface and port number via CLI flags or environment variables:
+
+| Argument | Flag | Environment Variable | Default | Description |
+|----------|------|----------------------|---------|-------------|
+| **Host** | `--host <ip>` | `HOST` | `0.0.0.0` | Network interface to bind to (`0.0.0.0` allows all network/Wi-Fi devices; `127.0.0.1` restricts access to localhost only) |
+| **Port** | `--port <num>` | `PORT` | `80` *(fallback: `5000`)* | Port number to listen on. If port 80 is in use or requires elevated permissions, Hybrid automatically falls back to port `5000` |
+
+---
+
+### Command Examples
+
+#### 1. Default Production Server
+Starts the production server with Waitress on `0.0.0.0:80` (or fallback `5000`):
+```bash
+python app.py
+```
+Or explicitly:
 ```bash
 python app.py --prod
 ```
-*Note: If no flag is passed (`python app.py`), Hybrid automatically defaults to production mode.*
 
-### Testing / Development Server
-Runs with the **Werkzeug** development server with interactive debugging and hot-reloading enabled:
+#### 2. Testing / Development Server (with Live Reload & Debugger)
+Starts the development server with live reload and debug mode enabled:
 ```bash
 python app.py --test
+# or shorthand:
+python app.py -t
 ```
+
+#### 3. Custom Port (e.g. 5000, 8080, 3000)
+Run testing server on port 5000:
+```bash
+python app.py --test --port 5000
+```
+Run production server on port 8080:
+```bash
+python app.py --prod --port 8080
+# or shorthand:
+python app.py -p --port 8080
+```
+
+#### 4. Custom Host & Port (Localhost Only vs. Network Access)
+- **Localhost only** (restricts listening to this computer only):
+  ```bash
+  python app.py --test --host 127.0.0.1 --port 5000
+  ```
+- **Local Network / Wi-Fi Streaming** (allows phones, tablets, or other devices on your home network to stream):
+  ```bash
+  python app.py --prod --host 0.0.0.0 --port 5000
+  ```
+  *When started on `0.0.0.0`, the console will print both your local loopback address (`http://127.0.0.1:5000`) and your LAN IP (e.g. `http://192.168.1.50:5000`) for mobile access.*
+
+---
 
 ### First-Run Behavior & Database Auto-Creation
 You do **not** need to manually create `music.db` or run SQLite migration scripts. On startup, Hybrid automatically:
@@ -227,11 +277,11 @@ You do **not** need to manually create `music.db` or run SQLite migration script
 2. Initializes `database/music.db` with WAL mode and foreign key constraints enabled.
 3. Executes `database/schema.sql` and applies any needed schema migrations.
 4. Provisions the initial administrator account from `.env`.
-5. Binds the server to `0.0.0.0:80` and displays both the local loopback and LAN IP for mobile streaming.
+5. Binds the server to the configured host and port, displaying both the local loopback and LAN IP for mobile streaming.
 
 Open your browser at:
 ```
-http://127.0.0.1
+http://127.0.0.1:5000
 ```
 
 ---
@@ -255,10 +305,9 @@ The test suite validates:
 - **Catalog & Search**: Exact matches, strict typo tolerance, YouTube scraping guards, auto-download workers.
 - **Playlists**: CRUD operations, track reordering, play counters, top-two playlist sidebar injection.
 - **Listening History**: Play tracking, Recently Heard retrieval, new account empty-state isolation.
-- **Server Modes**: CLI flag parsing (`--test`, `--prod`, default) and config verification.
+- **Server Modes**: CLI flag parsing (`--test`, `--prod`, default, `--host`, `--port`) and config verification.
 
 ---
-
 
 ## Production Deployment Guide (Linux / Nginx)
 
