@@ -52,12 +52,6 @@ uploads/covers/*
 uploads/live_cache/*
 !uploads/live_cache/.gitkeep
 
-# PyInstaller & Standalone Executables
-*.exe
-*.bin
-*.out
-*.app
-
 # Logs & Diagnostics
 *.log
 logs/
