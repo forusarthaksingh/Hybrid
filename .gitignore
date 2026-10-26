@@ -1,0 +1,86 @@
+# Python Bytecode & Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+*.manifest
+*.spec
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# Environment Configurations & Secrets
+.env
+.env.local
+.env.*.local
+
+# SQLite Database & Write-Ahead Logs
+database/*.db
+database/*.db-wal
+database/*.db-shm
+database/*.sqlite
+database/*.sqlite3
+*.db
+*.sqlite3
+
+# Uploaded Media & Cache Directories (preserve directory structure via .gitkeep)
+uploads/audio/*
+!uploads/audio/.gitkeep
+uploads/covers/*
+!uploads/covers/.gitkeep
+uploads/live_cache/*
+!uploads/live_cache/.gitkeep
+
+# PyInstaller & Standalone Executables
+*.exe
+*.bin
+*.out
+*.app
+
+# Logs & Diagnostics
+*.log
+logs/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# IDE, Editor & OS Metadata
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
