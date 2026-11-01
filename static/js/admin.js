@@ -1,6 +1,6 @@
 /**
  * Hybrid Music Listener - Administrator Panel JavaScript
- * Handles user management and atomic account purging.
+ * Handles user management, atomic account purging, and subscription plan grants.
  */
 
 function promptDeleteUser(userId, username, trackCount) {
@@ -51,7 +51,45 @@ async function executeDeleteUser() {
             metricUsers.textContent = Math.max(0, cur - 1);
         }
     } else {
-        showToast(res.data.error || 'Failed to delete user.', 'error');
+        showToast((res.data && res.data.error) || 'Failed to delete user.', 'error');
+    }
+}
+
+async function changeUserPlan(userId, newPlan, username) {
+    const dropdown = document.getElementById(`planSelect-${userId}`);
+    if (dropdown) dropdown.disabled = true;
+
+    try {
+        const res = await fetchWithCsrf(`/admin/api/users/${userId}/subscription`, {
+            method: 'POST',
+            body: JSON.stringify({ plan: newPlan })
+        });
+
+        if (dropdown) dropdown.disabled = false;
+
+        if (res.ok && res.data.success) {
+            const assignedPlan = res.data.subscription_plan || newPlan;
+            showToast(res.data.message || `Plan updated for ${username}`, 'success');
+
+            const badge = document.getElementById(`subBadge-${userId}`);
+            if (badge) {
+                if (assignedPlan === 'plan_129') {
+                    badge.className = 'badge badge-vip';
+                    badge.textContent = '👑 VIP PRO (₹129)';
+                } else if (assignedPlan === 'plan_59') {
+                    badge.className = 'badge badge-subscribed';
+                    badge.textContent = '⭐ STANDARD (₹59)';
+                } else {
+                    badge.className = 'badge badge-free';
+                    badge.textContent = 'FREE (500 MB)';
+                }
+            }
+        } else {
+            showToast((res.data && res.data.error) || 'Failed to update plan.', 'error');
+        }
+    } catch (err) {
+        if (dropdown) dropdown.disabled = false;
+        showToast('Network error while updating user plan.', 'error');
     }
 }
 
@@ -70,30 +108,40 @@ async function toggleUserSubscription(userId, grant, username) {
 
         if (res.ok && res.data.success) {
             const isSubscribed = res.data.is_subscribed;
+            const assignedPlan = res.data.subscription_plan || (isSubscribed ? 'plan_59' : 'free');
             showToast(res.data.message, 'success');
 
             // Update plan cell badge
             const badge = document.getElementById(`subBadge-${userId}`);
             if (badge) {
-                if (isSubscribed) {
+                if (assignedPlan === 'plan_129') {
+                    badge.className = 'badge badge-vip';
+                    badge.textContent = '👑 VIP PRO (₹129)';
+                } else if (isSubscribed) {
                     badge.className = 'badge badge-subscribed';
-                    badge.textContent = 'SUBSCRIBED (UNLIMITED)';
+                    badge.textContent = '⭐ STANDARD (₹59)';
                 } else {
                     badge.className = 'badge badge-free';
                     badge.textContent = 'FREE (500 MB)';
                 }
             }
 
-            // Update action button
+            // Sync plan select if present
+            const dropdown = document.getElementById(`planSelect-${userId}`);
+            if (dropdown) {
+                dropdown.value = assignedPlan;
+            }
+
+            // Update action button if present
             if (btn) {
                 btn.disabled = false;
                 if (isSubscribed) {
                     btn.className = 'btn btn-sm btn-sub-toggle btn-sub-revoke';
-                    btn.textContent = 'Revoke Unlimited';
+                    btn.textContent = 'Revoke Subscription';
                     btn.onclick = () => toggleUserSubscription(userId, false, username);
                 } else {
                     btn.className = 'btn btn-sm btn-sub-toggle btn-sub-grant';
-                    btn.textContent = 'Grant Unlimited';
+                    btn.textContent = 'Grant Standard (₹59)';
                     btn.onclick = () => toggleUserSubscription(userId, true, username);
                 }
             }
@@ -101,15 +149,58 @@ async function toggleUserSubscription(userId, grant, username) {
             showToast((res.data && res.data.error) || 'Failed to update subscription.', 'error');
             if (btn) {
                 btn.disabled = false;
-                btn.textContent = grant ? 'Grant Unlimited' : 'Revoke Unlimited';
+                btn.textContent = grant ? 'Grant Standard' : 'Revoke';
             }
         }
     } catch (err) {
         showToast('Network error while updating subscription.', 'error');
         if (btn) {
             btn.disabled = false;
-            btn.textContent = grant ? 'Grant Unlimited' : 'Revoke Unlimited';
+            btn.textContent = grant ? 'Grant Standard' : 'Revoke';
         }
     }
 }
 
+async function toggleUserStatus(userId, uid) {
+    const btn = document.getElementById(`btnStatusToggle-${userId}`);
+    if (btn) btn.disabled = true;
+
+    try {
+        const res = await fetchWithCsrf(`/admin/api/users/${userId}/status`, {
+            method: 'POST'
+        });
+
+        if (btn) btn.disabled = false;
+
+        if (res.ok && res.data.success) {
+            const isActive = res.data.is_active;
+            showToast(res.data.message, 'success');
+
+            const badge = document.getElementById(`statusBadge-${userId}`);
+            if (badge) {
+                if (isActive) {
+                    badge.className = 'badge badge-success';
+                    badge.textContent = 'ACTIVE';
+                } else {
+                    badge.className = 'badge badge-danger';
+                    badge.textContent = 'DEACTIVATED';
+                }
+            }
+
+            if (btn) {
+                if (isActive) {
+                    btn.className = 'btn btn-sm btn-warning-outline';
+                    btn.textContent = 'Deactivate';
+                } else {
+                    btn.className = 'btn btn-sm btn-success-outline';
+                    btn.textContent = 'Reactivate';
+                }
+            }
+        } else {
+            showToast((res.data && res.data.error) || 'Failed to update user status.', 'error');
+        }
+    } catch (err) {
+        if (btn) btn.disabled = false;
+        showToast('Network error while updating user status.', 'error');
+    }
+}

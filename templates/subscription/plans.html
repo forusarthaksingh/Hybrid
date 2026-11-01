@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}Subscription Plans{% endblock %}
+
+{% block content %}
+<div class="page-container subscription-page-wrap">
+    <div style="text-align: center; max-width: 680px; margin: 0 auto 36px auto;">
+        <div class="bento-pill-badge" style="margin: 0 auto 12px auto;">
+            <span class="live-pulse-dot"></span>
+            <span>HYBRID PREMIUM EXPERIENCE</span>
+        </div>
+        <h1 style="font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px;">Elevate Your Music Experience</h1>
+        <p style="font-size: 1rem; color: var(--text-muted);">Unlock ultra-high fidelity audio, instant YouTube caching, synchronized lyrics, and VIP perks.</p>
+    </div>
+
+    <!-- Active Plan Status Banner (if subscribed) -->
+    {% if current_plan and current_plan != 'free' %}
+    <div class="bento-card" style="margin-bottom: 32px; padding: 22px 28px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; border-color: var(--glass-border-aurora);">
+        <div>
+            <span style="font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; color: var(--aurora-green); text-transform: uppercase;">CURRENT PLAN</span>
+            <h3 style="font-size: 1.25rem; font-weight: 700; margin: 2px 0;">
+                {% if current_plan == 'plan_129' %}
+                    👑 VIP Pro Plan
+                {% else %}
+                    ⭐ Standard Plan
+                {% endif %}
+            </h3>
+            <p style="font-size: 0.82rem; color: var(--text-muted);">All plan perks are currently active on your account.</p>
+        </div>
+        <form action="{{ url_for('subscription.cancel_subscription') }}" method="POST" onsubmit="return confirm('Are you sure you want to cancel your subscription and revert to the Free tier?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-sm btn-danger-outline">Cancel Subscription</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- Pricing Plans Grid -->
+    <div class="pricing-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px;">
+        
+        <!-- Free Tier Reference Card -->
+        <div class="bento-card" style="display: flex; flex-direction: column; justify-content: space-between;">
+            <div>
+                <span class="bento-tag">FREE</span>
+                <h3 style="font-size: 1.35rem; font-weight: 800; margin: 4px 0 12px 0;">Free Listener</h3>
+                <div style="display: flex; align-items: baseline; gap: 4px; margin-bottom: 12px;">
+                    <span style="font-size: 1.5rem; font-weight: 700;">₹</span>
+                    <span style="font-size: 2.4rem; font-weight: 800;">0</span>
+                    <span style="color: var(--text-muted); font-size: 0.88rem;">/ forever</span>
+                </div>
+                <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 24px;">Basic music streaming with standard quality and 500 MB quota.</p>
+
+                <ul style="list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; font-size: 0.88rem;">
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-primary);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--aurora-green);"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>Stream saved database songs</span>
+                    </li>
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-primary);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--aurora-green);"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>Basic playlist creation</span>
+                    </li>
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-dim);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        <span>High-Fidelity 320kbps Audio</span>
+                    </li>
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-dim);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        <span>VIP Crown &amp; Glowing Avatar</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div>
+                {% if current_plan == 'free' or not current_plan %}
+                <button class="btn btn-secondary btn-block" disabled style="opacity: 0.6;">Current Tier</button>
+                {% else %}
+                <form action="{{ url_for('subscription.cancel_subscription') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-secondary btn-block">Switch to Free</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Plan 1: Standard (₹59 / month) -->
+        <div class="bento-card" style="display: flex; flex-direction: column; justify-content: space-between; border-color: rgba(52, 211, 153, 0.4); background: linear-gradient(135deg, rgba(18, 14, 42, 0.7) 0%, rgba(16, 185, 129, 0.12) 100%);">
+            <div>
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span class="bento-tag" style="color: var(--aurora-green);">STANDARD</span>
+                    <span class="badge badge-subscribed">POPULAR</span>
+                </div>
+                <h3 style="font-size: 1.35rem; font-weight: 800; margin: 4px 0 12px 0;">Standard Music Pass</h3>
+                <div style="display: flex; align-items: baseline; gap: 4px; margin-bottom: 12px;">
+                    <span style="font-size: 1.5rem; font-weight: 700;">₹</span>
+                    <span style="font-size: 2.4rem; font-weight: 800; color: var(--aurora-mint);">59</span>
+                    <span style="color: var(--text-muted); font-size: 0.88rem;">/ month</span>
+                </div>
+                <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 24px;">{{ plans['plan_59']['summary'] }}</p>
+
+                <ul style="list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; font-size: 0.88rem;">
+                    {% for feat in plans['plan_59']['features'] %}
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-primary);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: var(--aurora-green);"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>{{ feat }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div>
+                {% if current_plan == 'plan_59' %}
+                <button class="btn btn-secondary btn-block" disabled style="color: var(--aurora-green); border-color: var(--aurora-green);">✓ Active Plan</button>
+                {% else %}
+                <form action="{{ url_for('subscription.select_plan') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="plan" value="plan_59">
+                    <button type="submit" class="btn btn-primary btn-block">
+                        <span>Get Standard (₹59/mo)</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Plan 2: VIP Pro (₹129 / month) -->
+        <div class="bento-card" style="display: flex; flex-direction: column; justify-content: space-between; border-color: rgba(251, 191, 36, 0.4); background: linear-gradient(135deg, rgba(18, 14, 42, 0.7) 0%, rgba(217, 119, 6, 0.12) 100%);">
+            <div>
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <span class="bento-tag" style="color: #fbbf24;">ULTIMATE</span>
+                    <span class="badge badge-vip">VIP EXPERIENCE</span>
+                </div>
+                <h3 style="font-size: 1.35rem; font-weight: 800; margin: 4px 0 12px 0;">VIP Pro Pass</h3>
+                <div style="display: flex; align-items: baseline; gap: 4px; margin-bottom: 12px;">
+                    <span style="font-size: 1.5rem; font-weight: 700;">₹</span>
+                    <span style="font-size: 2.4rem; font-weight: 800; color: #fbbf24;">129</span>
+                    <span style="color: var(--text-muted); font-size: 0.88rem;">/ month</span>
+                </div>
+                <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 24px;">{{ plans['plan_129']['summary'] }}</p>
+
+                <ul style="list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; font-size: 0.88rem;">
+                    {% for feat in plans['plan_129']['features'] %}
+                    <li style="display: flex; align-items: center; gap: 10px; color: var(--text-primary);">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="color: #fbbf24;"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        <span>{{ feat }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div>
+                {% if current_plan == 'plan_129' %}
+                <button class="btn btn-secondary btn-block" disabled style="color: #fbbf24; border-color: #fbbf24;">👑 Active VIP Plan</button>
+                {% else %}
+                <form action="{{ url_for('subscription.select_plan') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="plan" value="plan_129">
+                    <button type="submit" class="btn btn-block" style="background: var(--grad-gold); color: #000000; font-weight: 800; box-shadow: 0 6px 20px rgba(251, 191, 36, 0.4);">
+                        <span>Unlock VIP Pro (₹129/mo)</span>
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Assurance -->
+    <div style="text-align: center; margin-top: 36px; font-size: 0.85rem; color: var(--text-muted);">
+        <p>🔒 Instant activation with simulated one-click checkout. Cancel or upgrade anytime without penalties.</p>
+    </div>
+</div>
+{% endblock %}

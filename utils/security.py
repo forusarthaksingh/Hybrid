@@ -76,12 +76,43 @@ def is_safe_path(base_dir: Path, file_path: Path) -> bool:
 
 
 def sanitize_text(text: Optional[str], max_length: int = 255) -> str:
-    """Clean and constrain user-provided text inputs."""
+    """
+    Clean and constrain user-provided text inputs.
+    Strips dangerous control characters, zero-width spaces, bidi overrides,
+    and potential script fragments while preserving valid UTF-8 text.
+    """
     if not text:
         return ""
-    # Strip leading/trailing whitespace and control characters
-    cleaned = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", text.strip())
-    return cleaned[:max_length]
+    # Strip leading/trailing whitespace
+    s = text.strip()
+    # Remove ASCII and Unicode control characters and bidi overrides
+    s = re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\ufeff]", "", s)
+    # Strip dangerous HTML script tags
+    s = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", s, flags=re.IGNORECASE | re.DOTALL)
+    s = re.sub(r"<\s*script[^>]*>", "", s, flags=re.IGNORECASE)
+    # Strip inline javascript: and vbscript: handlers
+    s = re.sub(r"(javascript|vbscript):", "", s, flags=re.IGNORECASE)
+    return s[:max_length]
+
+
+def is_safe_redirect_url(target: Optional[str]) -> bool:
+    """
+    Validate redirect target to prevent Open Redirect vulnerabilities.
+    Only allows relative paths within the same application.
+    """
+    if not target or not isinstance(target, str):
+        return False
+    target = target.strip()
+    # Must start with single slash, not double slash or backslash
+    if not target.startswith("/") or target.startswith("//") or target.startswith("/\\"):
+        return False
+    # Must not contain scheme or protocol
+    if ":" in target.split("/")[1] if len(target.split("/")) > 1 else ":" in target:
+        return False
+    # Reject control characters
+    if re.search(r"[\r\n\x00-\x1f]", target):
+        return False
+    return True
 
 
 def apply_security_headers(response: Response) -> Response:
@@ -90,18 +121,35 @@ def apply_security_headers(response: Response) -> Response:
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+
+    # Strict-Transport-Security (HSTS) when running on HTTPS or when configured
+    try:
+        is_https = (
+            request.is_secure
+            or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+            or request.headers.get("CF-Visitor", "") == '{"scheme":"https"}'
+        )
+        if is_https:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    except Exception:
+        pass
     
-    # Content Security Policy allowing Google Fonts and self assets
+    # Robust Content Security Policy allowing Google Fonts, OAuth, audio streams, and self assets
     csp = (
         "default-src 'self'; "
         "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: blob:; "
-        "media-src 'self' blob:; "
-        "connect-src 'self'; "
-        "frame-ancestors 'none';"
+        "img-src 'self' data: blob: https:; "
+        "media-src 'self' blob: https:; "
+        "connect-src 'self' https:; "
+        "frame-ancestors 'none'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self' https://accounts.google.com https://discord.com;"
     )
     response.headers["Content-Security-Policy"] = csp
     return response

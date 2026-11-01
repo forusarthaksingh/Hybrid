@@ -10,7 +10,7 @@ from utils.security import validate_csrf_token
 
 
 def login_required(f: Callable) -> Callable:
-    """Decorator to enforce that the user is logged in."""
+    """Decorator to enforce that the user is logged in and the account is active."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         user_id = session.get("user_id")
@@ -19,12 +19,22 @@ def login_required(f: Callable) -> Callable:
                 return jsonify({"success": False, "error": "Authentication required."}), 401
             flash("Please log in to access this page.", "warning")
             return redirect(url_for("auth.login", next=request.url))
+
+        # Ensure account exists and is not deactivated
+        user = UserModel.get_by_id(user_id)
+        if not user or user.get("is_active", 1) == 0:
+            session.clear()
+            if request.is_json or request.path.startswith("/api/"):
+                return jsonify({"success": False, "error": "This account has been deactivated."}), 403
+            flash("This account has been deactivated. Please contact an administrator.", "error")
+            return redirect(url_for("auth.login"))
+
         return f(*args, **kwargs)
     return decorated_function
 
 
 def admin_required(f: Callable) -> Callable:
-    """Decorator to enforce that the user is logged in AND is an administrator."""
+    """Decorator to enforce that the user is logged in AND is an active administrator verified in the database."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         user_id = session.get("user_id")
@@ -33,16 +43,19 @@ def admin_required(f: Callable) -> Callable:
                 return jsonify({"success": False, "error": "Administrator authentication required."}), 401
             return redirect(url_for("admin.login", next=request.url))
 
-        # Check admin flag from session, verified against database for integrity
-        is_admin = session.get("is_admin")
-        if not is_admin:
-            user = UserModel.get_by_id(user_id)
-            if not user or not user.get("is_admin"):
-                if request.is_json or request.path.startswith("/admin/api/"):
-                    return jsonify({"success": False, "error": "Access denied: Administrator privileges required."}), 403
-                abort(403)
-            session["is_admin"] = True
+        # Check admin flag directly from database on every request to prevent privilege bypass
+        user = UserModel.get_by_id(user_id)
+        if not user or user.get("is_active", 1) == 0 or not user.get("is_admin"):
+            session.clear()
+            current_app.logger.warning(
+                f"[SECURITY ALERT] Unauthorized admin access attempt from IP {request.remote_addr} "
+                f"for user ID {user_id} on {request.path}"
+            )
+            if request.is_json or request.path.startswith("/admin/api/"):
+                return jsonify({"success": False, "error": "Access denied: Administrator privileges required."}), 403
+            abort(403)
 
+        session["is_admin"] = True
         return f(*args, **kwargs)
     return decorated_function
 

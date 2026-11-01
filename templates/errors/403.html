@@ -1,15 +1,16 @@
 {% extends "base.html" %}
 
-{% block title %}403 - Access Forbidden{% endblock %}
+{% block title %}403 - Forbidden{% endblock %}
 
 {% block content %}
-<div class="page-container center-content">
-    <div class="error-card animate-fade-in">
-        <span class="error-code-badge error-red">403</span>
-        <h1 class="error-title">Access Forbidden</h1>
-        <p class="error-text">{{ error_message or "You do not have permission to view or manage this resource." }}</p>
-        <div class="error-actions">
-            <a href="{{ url_for('music.home') }}" class="btn btn-primary">Return to Safety</a>
+<div style="display: flex; align-items: center; justify-content: center; min-height: 50vh; text-align: center;">
+    <div class="bento-card" style="max-width: 500px; padding: 40px; align-items: center;">
+        <span class="badge badge-danger" style="font-size: 1.1rem; padding: 6px 16px; margin-bottom: 16px;">403</span>
+        <h1 style="font-size: 1.8rem; font-weight: 800; margin-bottom: 8px;">Access Denied</h1>
+        <p style="color: var(--text-muted); margin-bottom: 24px;">{{ error_message or "You do not have permission to view or manipulate this resource." }}</p>
+        <div style="display: flex; gap: 12px;">
+            <a href="{{ url_for('music.home') }}" class="btn btn-primary">Return Home</a>
+            <a href="{{ url_for('auth.account') }}" class="btn btn-secondary">My Account</a>
         </div>
     </div>
 </div>

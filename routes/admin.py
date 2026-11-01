@@ -116,6 +116,7 @@ def delete_user(user_id: int):
 
     # 2. Delete user from database (cascades to songs, playlists, playlist_songs)
     UserModel.delete(user_id)
+    _log_admin_audit("DELETE", target_user.get("uid", ""), target_user["username"], "SUCCESS", "Account and media assets permanently purged")
 
     return jsonify({
         "success": True,
@@ -128,31 +129,100 @@ def delete_user(user_id: int):
 @csrf_protect
 def toggle_subscription(user_id: int):
     """
-    Grant or revoke unlimited storage subscription for a user account.
+    Grant or revoke subscription plans (Free, ₹59 Standard, ₹129 VIP Pro) for a user account.
     """
     target_user = UserModel.get_by_id(user_id)
     if not target_user:
         return jsonify({"success": False, "error": "User does not exist."}), 404
 
     data = request.get_json(silent=True) or request.form
-    if "is_subscribed" in data:
+
+    if "plan" in data:
+        plan_req = str(data.get("plan", "")).strip().lower()
+        if plan_req in ("plan_129", "129", "pro", "vip"):
+            new_plan = "plan_129"
+            new_status = True
+            action_text = "granted VIP Pro Plan (₹129/mo)"
+        elif plan_req in ("plan_59", "59", "standard"):
+            new_plan = "plan_59"
+            new_status = True
+            action_text = "granted Standard Plan (₹59/mo)"
+        else:
+            new_plan = "free"
+            new_status = False
+            action_text = "subscription revoked (reverted to Free)"
+        UserModel.set_subscription_plan(user_id, new_plan)
+    elif "is_subscribed" in data:
         raw_val = data.get("is_subscribed")
         if isinstance(raw_val, str):
             new_status = raw_val.lower() in ("true", "1", "yes")
         else:
             new_status = bool(raw_val)
+        new_plan = "plan_59" if new_status else "free"
+        UserModel.set_subscription_plan(user_id, new_plan)
+        action_text = "granted Standard Plan (₹59/mo)" if new_status else "subscription revoked (Free)"
     else:
-        new_status = not bool(target_user.get("is_subscribed", 0))
+        current_sub = bool(target_user.get("is_subscribed", 0))
+        new_status = not current_sub
+        new_plan = "plan_59" if new_status else "free"
+        UserModel.set_subscription_plan(user_id, new_plan)
+        action_text = "granted Standard Plan (₹59/mo)" if new_status else "subscription revoked (Free)"
 
-    success = UserModel.set_subscription(user_id, new_status)
-    if not success:
-        return jsonify({"success": False, "error": "Failed to update subscription status."}), 500
-
-    action_text = "granted unlimited storage (Subscribed)" if new_status else "reverted to 500 MB limit (Free)"
-    current_app.logger.info(f"Admin {session.get('username')} updated subscription for user {target_user['username']} to {new_status}")
+    current_app.logger.info(f"Admin {session.get('username')} updated subscription for user {target_user['username']} to plan '{new_plan}'")
+    _log_admin_audit("SET_MEMBERSHIP", target_user.get("uid", ""), target_user["username"], "SUCCESS", f"Plan set to {new_plan}")
     return jsonify({
         "success": True,
         "is_subscribed": new_status,
+        "subscription_plan": new_plan,
         "message": f"User '{target_user['username']}' {action_text}."
     })
+
+
+def _log_admin_audit(action: str, uid: str, username: str, result: str, details: str):
+    """Log structured administrative command audit trail to application logs and hybrid.log."""
+    from datetime import datetime
+    log_msg = f"[COMMAND AUDIT] [ACTION: {action}] [UID: {uid}] [USER: {username}] [RESULT: {result}] [DETAILS: {details}]"
+    current_app.logger.info(log_msg)
+    try:
+        log_file = Path(current_app.config["BASE_DIR"]) / "hybrid.log"
+        with open(log_file, "a", encoding="utf-8") as f:
+            ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            f.write(f"[{ts}] [INFO] [AUDIT]: {log_msg}\n")
+    except Exception:
+        pass
+
+
+@admin_bp.route("/api/users/<int:user_id>/status", methods=["POST"])
+@admin_bp.route("/api/users/uid/<uid>/status", methods=["POST"])
+@admin_required
+@csrf_protect
+def toggle_user_status(user_id: int = None, uid: str = None):
+    """Deactivate or reactivate a user account directly."""
+    current_admin_id = session.get("user_id")
+    target_user = UserModel.get_by_uid(uid) if uid else UserModel.get_by_id(user_id)
+    if not target_user:
+        return jsonify({"success": False, "error": "User does not exist."}), 404
+
+    if target_user["id"] == current_admin_id:
+        return jsonify({"success": False, "error": "Safeguard: You cannot deactivate your own active admin session."}), 400
+
+    data = request.get_json(silent=True) or request.form
+    if "is_active" in data:
+        raw_val = data.get("is_active")
+        new_active = (raw_val in (True, 1, "1", "true", "True"))
+    else:
+        new_active = not bool(target_user.get("is_active", 1))
+
+    user_uid = target_user.get("uid", "")
+    UserModel.set_active_status_by_uid(user_uid, new_active)
+    action_label = "REACTIVATED" if new_active else "DEACTIVATED"
+
+    _log_admin_audit(action_label, user_uid, target_user["username"], "SUCCESS", f"Account active status changed to {1 if new_active else 0}")
+
+    return jsonify({
+        "success": True,
+        "is_active": new_active,
+        "message": f"User '{target_user['username']}' (UID: {user_uid}) has been {action_label.lower()}."
+    })
+
 

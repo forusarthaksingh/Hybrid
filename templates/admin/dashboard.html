@@ -8,17 +8,15 @@
 
 {% block content %}
 <div class="page-container">
-    <div class="page-header">
-        <div class="page-title-wrap">
-            <div class="admin-badge-pill">ADMINISTRATOR CONTROL</div>
-            <h1 class="page-title">System Health & User Management</h1>
-            <p class="page-subtitle">Monitor server storage usage, database records, and manage accounts.</p>
-        </div>
+    <div style="margin-bottom: 24px;">
+        <div class="admin-badge-pill">ADMINISTRATOR CONTROL</div>
+        <h1 style="font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em;">System Health &amp; User Management</h1>
+        <p style="font-size: 0.94rem; color: var(--text-muted);">Monitor server disk usage, database records, and manage accounts with zero-trust safety.</p>
     </div>
 
     <!-- Metrics Grid -->
     <div class="admin-metrics-grid">
-        <div class="metric-card animate-fade-in">
+        <div class="metric-card">
             <div class="metric-icon-box icon-purple">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
@@ -33,7 +31,7 @@
             </div>
         </div>
 
-        <div class="metric-card animate-fade-in">
+        <div class="metric-card">
             <div class="metric-icon-box icon-blue">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M9 18V5l12-2v13"></path>
@@ -47,7 +45,7 @@
             </div>
         </div>
 
-        <div class="metric-card animate-fade-in">
+        <div class="metric-card">
             <div class="metric-icon-box icon-green">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <line x1="8" y1="6" x2="21" y2="6"></line>
@@ -64,7 +62,7 @@
             </div>
         </div>
 
-        <div class="metric-card animate-fade-in">
+        <div class="metric-card">
             <div class="metric-icon-box icon-orange">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
@@ -81,11 +79,9 @@
 
     <!-- Users Management Section -->
     <div class="section-block">
-        <div class="section-header">
-            <div class="section-title-wrap">
-                <h2 class="section-title">User Accounts</h2>
-                <p class="section-desc">Manage accounts, observe storage consumption, or revoke access.</p>
-            </div>
+        <div style="margin-bottom: 16px;">
+            <h2 style="font-size: 1.5rem; font-weight: 800;">User Accounts</h2>
+            <p style="font-size: 0.88rem; color: var(--text-muted);">Manage accounts, observe storage consumption, or revoke access.</p>
         </div>
 
         <div class="tracks-table-container">
@@ -93,8 +89,10 @@
                 <thead>
                     <tr>
                         <th>ID</th>
+                        <th>UID</th>
                         <th>User</th>
                         <th>Role</th>
+                        <th>Status</th>
                         <th>Plan Quota</th>
                         <th>Tracks</th>
                         <th>Playlists</th>
@@ -108,6 +106,11 @@
                     <tr id="userRow-{{ u.id }}">
                         <td>#{{ u.id }}</td>
                         <td>
+                            <code class="uid-tag" title="Click to copy 10-digit UID" onclick="navigator.clipboard.writeText('{{ u.uid or '' }}'); if(typeof showToast === 'function') showToast('Copied UID: {{ u.uid }}', 'info');" style="cursor: pointer; font-family: monospace; font-size: 0.85rem; color: var(--aurora-mint); background: rgba(52, 211, 153, 0.1); padding: 3px 8px; border-radius: var(--radius-xs); border: 1px solid rgba(52, 211, 153, 0.3);">
+                                {{ u.uid or 'N/A' }}
+                            </code>
+                        </td>
+                        <td>
                             <div class="user-cell-meta">
                                 <span class="user-cell-name">{{ u.username }}</span>
                                 <span class="user-cell-email">{{ u.email }}</span>
@@ -120,11 +123,20 @@
                             <span class="badge badge-default">LISTENER</span>
                             {% endif %}
                         </td>
+                        <td>
+                            {% if u.is_active %}
+                            <span class="badge badge-subscribed" id="statusBadge-{{ u.id }}">ACTIVE</span>
+                            {% else %}
+                            <span class="badge badge-danger" id="statusBadge-{{ u.id }}">DEACTIVATED</span>
+                            {% endif %}
+                        </td>
                         <td id="userPlanCell-{{ u.id }}">
                             {% if u.is_admin %}
-                            <span class="badge badge-admin" title="Administrator account has unlimited quota">UNLIMITED (ADMIN)</span>
-                            {% elif u.is_subscribed %}
-                            <span class="badge badge-subscribed" id="subBadge-{{ u.id }}">SUBSCRIBED (UNLIMITED)</span>
+                            <span class="badge badge-admin">UNLIMITED (ADMIN)</span>
+                            {% elif u.subscription_plan == 'plan_129' %}
+                            <span class="badge badge-vip" id="subBadge-{{ u.id }}">👑 VIP PRO (₹129)</span>
+                            {% elif u.subscription_plan == 'plan_59' or u.is_subscribed %}
+                            <span class="badge badge-subscribed" id="subBadge-{{ u.id }}">⭐ STANDARD (₹59)</span>
                             {% else %}
                             <span class="badge badge-free" id="subBadge-{{ u.id }}">FREE (500 MB)</span>
                             {% endif %}
@@ -139,21 +151,24 @@
                             {% else %}
                             <div class="user-action-buttons">
                                 {% if not u.is_admin %}
-                                    {% if u.is_subscribed %}
-                                    <button class="btn btn-sm btn-sub-toggle btn-sub-revoke" id="btnSubToggle-{{ u.id }}" 
-                                            onclick="toggleUserSubscription({{ u.id }}, false, '{{ u.username|escape }}')">
-                                        Revoke Unlimited
-                                    </button>
-                                    {% else %}
-                                    <button class="btn btn-sm btn-sub-toggle btn-sub-grant" id="btnSubToggle-{{ u.id }}" 
-                                            onclick="toggleUserSubscription({{ u.id }}, true, '{{ u.username|escape }}')">
-                                        Grant Unlimited
-                                    </button>
-                                    {% endif %}
+                                <div class="admin-plan-select-wrap">
+                                    <select class="admin-plan-dropdown" id="planSelect-{{ u.id }}" 
+                                            onchange="changeUserPlan({{ u.id }}, this.value, '{{ u.username|escape }}')"
+                                            title="Change user subscription tier">
+                                        <option value="free" {% if not u.is_subscribed and (not u.subscription_plan or u.subscription_plan == 'free') %}selected{% endif %}>Free Tier</option>
+                                        <option value="plan_59" {% if u.subscription_plan == 'plan_59' or (u.is_subscribed and u.subscription_plan != 'plan_129') %}selected{% endif %}>Standard (₹59)</option>
+                                        <option value="plan_129" {% if u.subscription_plan == 'plan_129' %}selected{% endif %}>VIP Pro (₹129)</option>
+                                    </select>
+                                </div>
+                                <button class="btn btn-sm {% if u.is_active %}btn-secondary{% else %}btn-primary{% endif %}" 
+                                        id="btnStatusToggle-{{ u.id }}"
+                                        onclick="toggleUserStatus({{ u.id }}, '{{ u.uid }}')">
+                                    {% if u.is_active %}Deactivate{% else %}Reactivate{% endif %}
+                                </button>
                                 {% endif %}
                                 <button class="btn btn-sm btn-danger-outline" 
                                         onclick="promptDeleteUser({{ u.id }}, '{{ u.username|escape }}', {{ u.song_count }})">
-                                    Delete Account
+                                    Delete
                                 </button>
                             </div>
                             {% endif %}
@@ -170,12 +185,12 @@
 <div class="modal-backdrop" id="deleteUserModal">
     <div class="modal-dialog">
         <div class="modal-header">
-            <h3 class="modal-title text-danger">Permanently Delete User</h3>
+            <h3 class="modal-title" style="color: #f87171;">Permanently Delete User</h3>
             <button class="modal-close-btn" onclick="closeDeleteUserModal()">&times;</button>
         </div>
         <div class="modal-body">
-            <p>Are you sure you want to permanently delete user <strong id="deleteTargetUsername"></strong>?</p>
-            <div class="alert-box alert-danger">
+            <p style="margin-bottom: 14px;">Are you sure you want to permanently delete user <strong id="deleteTargetUsername"></strong>?</p>
+            <div style="background: rgba(153, 27, 27, 0.25); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: var(--radius-sm); padding: 14px; font-size: 0.88rem; color: #fca5a5;">
                 <strong>Warning:</strong> This action is irreversible. All associated audio files (<span id="deleteTargetTracks">0</span> tracks), playlists, and database records will be permanently purged from the server disk.
             </div>
             <input type="hidden" id="deleteTargetUserId">

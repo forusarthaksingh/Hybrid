@@ -1,0 +1,10 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect width="32" height="32" rx="8" fill="url(#hybridBrandGrad)"/>
+    <path d="M7 16V16.01M11 11V21M16 6V26M21 12V20M25 16V16.01" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+    <defs>
+        <linearGradient id="hybridBrandGrad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#00f0ff"/>
+            <stop offset="100%" stop-color="#7000ff"/>
+        </linearGradient>
+    </defs>
+</svg>

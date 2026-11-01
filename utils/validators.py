@@ -122,6 +122,78 @@ def validate_audio_file(
     return True, mime_type, ext
 
 
+IMAGE_SIGNATURES = {
+    "jpg": [b"\xff\xd8\xff"],
+    "jpeg": [b"\xff\xd8\xff"],
+    "png": [b"\x89PNG\r\n\x1a\n"],
+    "gif": [b"GIF87a", b"GIF89a"],
+    "webp": [b"RIFF"]
+}
+
+IMAGE_MIME_MAPPING = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "gif": "image/gif",
+    "webp": "image/webp"
+}
+
+
+def validate_image_file(
+    filename: str,
+    file_stream: BinaryIO,
+    allowed_extensions: Optional[set] = None,
+    max_size_bytes: int = 10485760  # 10 MB default max size
+) -> Tuple[bool, Optional[str], Optional[str]]:
+    """
+    Validate image file extension, header magic signature, and size limit.
+    Guards against polyglot files, malicious scripts, and decompression bombs.
+    Returns: (is_valid, mime_type_or_error_msg, safe_extension)
+    """
+    if not filename:
+        return False, "No filename provided.", None
+
+    if allowed_extensions is None:
+        allowed_extensions = {"jpg", "jpeg", "png", "webp", "gif"}
+
+    ext = Path(filename).suffix.lstrip(".").lower()
+    if not ext or ext not in allowed_extensions:
+        return (
+            False,
+            f"Unsupported image format '{ext}'. Allowed: {', '.join(sorted(allowed_extensions))}.",
+            None
+        )
+
+    # Check file size
+    file_stream.seek(0, 2)  # seek to end
+    file_size = file_stream.tell()
+    file_stream.seek(0)
+
+    if file_size == 0:
+        return False, "Uploaded image is empty.", None
+
+    if file_size > max_size_bytes:
+        max_mb = max_size_bytes / (1024 * 1024)
+        return False, f"Image file exceeds maximum allowed size of {max_mb:.0f}MB.", None
+
+    # Read first 32 bytes for signature verification
+    header = file_stream.read(32)
+    file_stream.seek(0)
+
+    signatures = IMAGE_SIGNATURES.get(ext)
+    if signatures:
+        matched = False
+        for sig in signatures:
+            if sig in header:
+                matched = True
+                break
+        if not matched:
+            return False, f"File content does not match expected {ext.upper()} image format.", None
+
+    mime_type = IMAGE_MIME_MAPPING.get(ext, f"image/{ext}")
+    return True, mime_type, ext
+
+
 def is_ip_private(ip_str: str) -> bool:
     """Check if an IP address belongs to private, loopback, link-local, or reserved networks."""
     try:

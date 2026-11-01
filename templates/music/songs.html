@@ -4,44 +4,54 @@
 
 {% block content %}
 <div class="page-container">
-    <div class="page-header">
-        <div class="page-title-wrap">
-            <h1 class="page-title">Recently Heard</h1>
-            <p class="page-subtitle">Tracks you've recently streamed and discovered</p>
+    <!-- Header Banner -->
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 16px;">
+        <div>
+            <div class="bento-pill-badge">
+                <span class="live-pulse-dot"></span>
+                <span>LIBRARY ARCHIVE</span>
+            </div>
+            <h1 style="font-size: 2rem; font-weight: 800; letter-spacing: -0.02em;">Recently Heard</h1>
+            <p style="font-size: 0.92rem; color: var(--text-muted);">Tracks streamed, cached, and discovered across your Hybrid sessions</p>
         </div>
-        <div class="page-actions">
+        <div style="display: flex; align-items: center; gap: 12px;">
             <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="7"></circle>
-                    <line x1="21" y1="21" x2="16" y2="16"></line>
-                    <polygon points="9.5 8.5 13.5 11 9.5 13.5 9.5 8.5" fill="currentColor"></polygon>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <span>Search &amp; Discover</span>
+                <span>Search &amp; Stream</span>
             </a>
+            {% if songs %}
+            <button class="btn btn-secondary" onclick="playAllSongs()" id="btnPlayAll">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                </svg>
+                <span>Play All</span>
+            </button>
+            {% endif %}
         </div>
     </div>
 
     <!-- Filter & Search Bar -->
-    <div class="search-filter-bar">
-        <form action="{{ url_for('music.songs') }}" method="GET" class="search-form">
-            <div class="search-input-wrapper">
-                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 14px;">
+        <form action="{{ url_for('music.songs') }}" method="GET" style="display: flex; align-items: center; gap: 10px; flex: 1; max-width: 480px;">
+            <div class="clean-input-box" style="flex: 1; padding: 0 14px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color: var(--text-muted); margin-right: 8px;">
                     <circle cx="11" cy="11" r="8"></circle>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input type="text" name="q" class="search-input" id="songSearchInput" placeholder="Search by title, artist, or album..." value="{{ search_query }}">
+                <input type="text" name="q" class="clean-input-field" id="songSearchInput" placeholder="Filter by title, artist, or album..." value="{{ search_query or '' }}">
                 {% if search_query %}
-                <a href="{{ url_for('music.songs') }}" class="search-clear-btn" title="Clear filter">&times;</a>
+                <a href="{{ url_for('music.songs') }}" style="color: var(--text-muted); padding: 4px;" title="Clear filter">&times;</a>
                 {% endif %}
             </div>
-            <button type="submit" class="btn btn-secondary">Filter</button>
+            <button type="submit" class="btn btn-sm btn-secondary">Filter</button>
         </form>
-        <button class="btn btn-secondary" onclick="playAllSongs()" id="btnPlayAll">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="5 3 19 12 5 21 5 3"></polygon>
-            </svg>
-            <span>Play All</span>
-        </button>
+
+        <span style="font-size: 0.85rem; color: var(--aurora-mint); font-weight: 600; padding: 6px 14px; background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.3); border-radius: var(--radius-pill);">
+            {{ songs|length }} Track{% if songs|length != 1 %}s{% endif %}
+        </span>
     </div>
 
     <!-- Tracks Table -->
@@ -50,58 +60,64 @@
         <table class="tracks-table" id="allTracksTable">
             <thead>
                 <tr>
-                    <th class="th-play">#</th>
-                    <th class="th-title">Title</th>
-                    <th class="th-artist">Artist</th>
-                    <th class="th-album">Album</th>
-                    <th class="th-duration">Duration</th>
-                    <th class="th-actions">Actions</th>
+                    <th style="width: 44px;">#</th>
+                    <th>Title</th>
+                    <th>Artist</th>
+                    <th>Album</th>
+                    <th>Duration</th>
+                    <th style="width: 44px;"></th>
                 </tr>
             </thead>
             <tbody>
                 {% for song in songs %}
                 <tr class="track-row" data-song-id="{{ song.id }}" data-song-title="{{ song.title }}" data-song-artist="{{ song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=song.id) }}" data-song-lyrics="{{ song.lyrics or '' }}">
-                    <td class="td-play">
+                    <td style="text-align: center;">
                         <button class="track-play-btn" onclick="playSongFromElement(this.closest('.track-row'))" aria-label="Play track {{ song.title }}">
-                            <span class="track-number">{{ loop.index }}</span>
-                            <svg class="track-play-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                                 <polygon points="5 3 19 12 5 21 5 3"></polygon>
                             </svg>
                         </button>
                     </td>
-                    <td class="td-title">
+                    <td>
                         <div class="track-meta-cell">
-                            <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-table-thumb" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
-                            <span class="track-cell-title">{{ song.title }}</span>
+                            <div class="track-thumb-frame">
+                                <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-table-thumb" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                            </div>
+                            <div class="track-info-cell">
+                                <span class="track-cell-title">{{ song.title }}</span>
+                                {% if song.lyrics %}
+                                <span class="track-lyrics-indicator">LYRICS</span>
+                                {% endif %}
+                            </div>
                         </div>
                     </td>
-                    <td class="td-artist">{{ song.artist }}</td>
-                    <td class="td-album">{{ song.album }}</td>
-                    <td class="td-duration">
+                    <td><span class="artist-pill">{{ song.artist }}</span></td>
+                    <td style="color: var(--text-muted); font-size: 0.88rem;">{{ song.album }}</td>
+                    <td>
                         {% set mins = (song.duration // 60)|int %}
                         {% set secs = (song.duration % 60)|int %}
-                        {{ mins }}:{{ "%02d"|format(secs) }}
+                        <span class="duration-badge">{{ mins }}:{{ "%02d"|format(secs) }}</span>
                     </td>
-                    <td class="td-actions">
-                        <div class="action-dropdown-wrapper">
-                            <button class="track-action-btn" onclick="toggleDropdown(this)" aria-label="Options for {{ song.title }}">
+                    <td>
+                        <div class="action-dropdown-wrapper" style="position: relative;">
+                            <button class="btn-glass-icon-sm" onclick="toggleDropdown(this)" aria-label="Options">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <circle cx="12" cy="12" r="1"></circle>
-                                    <circle cx="12" cy="5" r="1"></circle>
-                                    <circle cx="12" cy="19" r="1"></circle>
+                                    <circle cx="12" cy="12" r="1.5"></circle>
+                                    <circle cx="12" cy="5" r="1.5"></circle>
+                                    <circle cx="12" cy="19" r="1.5"></circle>
                                 </svg>
                             </button>
-                            <div class="dropdown-menu">
-                                <button onclick="queueTrackFromRow(this.closest('.track-row'))" class="dropdown-item">Add to Queue</button>
+                            <div class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; background:var(--glass-bg); backdrop-filter:var(--glass-blur); border:1px solid var(--glass-border); border-radius:var(--radius-sm); padding:8px; z-index:100; min-width:160px; box-shadow:var(--spatial-shadow-md);">
+                                <button onclick="queueTrackFromRow(this.closest('.track-row'))" style="width:100%; text-align:left; padding:8px; border-radius:4px; font-size:0.85rem; color:var(--text-primary);">Add to Queue</button>
                                 {% if playlists %}
-                                <div class="dropdown-divider"></div>
-                                <span class="dropdown-header">Add to Playlist:</span>
+                                <div style="height:1px; background:var(--glass-border); margin:4px 0;"></div>
+                                <span style="font-size:0.75rem; color:var(--text-muted); padding:4px 8px; display:block;">Add to Playlist:</span>
                                 {% for pl in playlists %}
-                                <button onclick="addSongToPlaylist({{ pl.id }}, {{ song.id }})" class="dropdown-item">+ {{ pl.name }}</button>
+                                <button onclick="addSongToPlaylist({{ pl.id }}, {{ song.id }})" style="width:100%; text-align:left; padding:6px 8px; border-radius:4px; font-size:0.82rem; color:var(--aurora-green);">+ {{ pl.name }}</button>
                                 {% endfor %}
                                 {% endif %}
-                                <div class="dropdown-divider"></div>
-                                <button onclick="confirmDeleteSong({{ song.id }}, '{{ song.title|escape }}')" class="dropdown-item text-danger">Delete Song</button>
+                                <div style="height:1px; background:var(--glass-border); margin:4px 0;"></div>
+                                <button onclick="confirmDeleteSong({{ song.id }}, '{{ song.title|escape }}')" style="width:100%; text-align:left; padding:8px; border-radius:4px; font-size:0.85rem; color:#f87171;">Delete Track</button>
                             </div>
                         </div>
                     </td>
@@ -111,29 +127,10 @@
         </table>
     </div>
     {% else %}
-    <div class="empty-state-card">
-        <div class="empty-state-icon">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.5">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-        </div>
-        {% if search_query %}
-        <h3>No matching songs found</h3>
-        <p>No tracks matched your search query "<strong>{{ search_query }}</strong>".</p>
-        <a href="{{ url_for('music.songs') }}" class="btn btn-secondary">Clear Filter</a>
-        {% else %}
-        <h3>No recently heard tracks yet</h3>
-        <p>Search and stream songs from the catalog to build your listening history.</p>
-        <div class="empty-state-actions">
-            <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">Search &amp; Stream Songs</a>
-        </div>
-        {% endif %}
+    <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 40px; text-align: center;">
+        <p style="color: var(--text-muted); margin-bottom: 16px;">No audio found in your recent history.</p>
+        <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">Discover Songs</a>
     </div>
     {% endif %}
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script src="{{ url_for('static', filename='js/playlists.js') }}"></script>
 {% endblock %}

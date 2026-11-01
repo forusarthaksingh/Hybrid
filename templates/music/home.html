@@ -4,83 +4,147 @@
 
 {% block content %}
 <div class="dashboard-container">
-    <!-- Spotify Top Greeting & Quick Access 6-Tile Grid -->
-    <section class="spotify-home-hero animate-fade-in">
-        <div class="spotify-hero-top">
-            <h1 class="spotify-greeting-heading">Welcome back, {{ current_user.username }}</h1>
-        </div>
+    <!-- Liquid Glass Soundstage Hero & Bento Discovery Hub -->
+    <section class="soundstage-hero">
+        <div class="soundstage-bento-grid">
+            <!-- Bento Card 1: Soundstage Command Center -->
+            <div class="bento-card bento-card-hero">
+                <div>
+                    <div class="bento-pill-badge">
+                        <span class="live-pulse-dot"></span>
+                        <span>SPATIAL SOUNDSTAGE 2.0</span>
+                    </div>
+                    <h1 class="bento-hero-title">
+                        Welcome back, <span class="gradient-text">{{ current_user.name or current_user.username }}</span>
+                    </h1>
+                    <p class="bento-hero-desc">
+                        Lossless audio streaming, instant YouTube cloud caching, and synced real-time lyrics in liquid glass clarity.
+                    </p>
+                </div>
 
-        <div class="spotify-quick-grid">
-            <!-- Quick Tile 1: Recently Heard -->
-            <a href="{{ url_for('music.songs') }}" class="spotify-quick-tile">
-                <div class="quick-tile-art tile-liked-art" style="background: linear-gradient(135deg, #00f0ff 0%, #7000ff 100%);">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="12 6 12 12 16 14"></polyline>
-                    </svg>
-                </div>
-                <span class="quick-tile-title">Recently Heard</span>
-                <div class="quick-tile-play">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                </div>
-            </a>
+                <div class="bento-hero-actions">
+                    {% if recent_songs and recent_songs|length > 0 %}
+                    <button class="btn btn-primary" onclick="playSongFromElement(document.querySelector('.track-row'))" aria-label="Resume Playback">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                        </svg>
+                        <span>Resume Playback</span>
+                    </button>
+                    {% else %}
+                    <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <span>Discover Music</span>
+                    </a>
+                    {% endif %}
 
-            <!-- Quick Tile 2: Search -->
-            <a href="{{ url_for('music.youtube_search') }}" class="spotify-quick-tile">
-                <div class="quick-tile-art tile-search-art">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5">
-                        <circle cx="11" cy="11" r="8"></circle>
-                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                    </svg>
+                    <a href="{{ url_for('music.songs') }}" class="btn btn-secondary">
+                        <span>Library Tracks</span>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
+                    </a>
                 </div>
-                <span class="quick-tile-title">Search &amp; Stream</span>
-                <div class="quick-tile-play">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
-                </div>
-            </a>
+            </div>
 
-            <!-- Quick Tile 3: My Playlists -->
-            <a href="{{ url_for('playlists.index') }}" class="spotify-quick-tile">
-                <div class="quick-tile-art tile-playlist-art">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2">
-                        <line x1="8" y1="6" x2="21" y2="6"></line>
-                        <line x1="8" y1="12" x2="21" y2="12"></line>
-                        <line x1="8" y1="18" x2="21" y2="18"></line>
-                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                    </svg>
+            <!-- Bento Card 2: Instant Search & Explore -->
+            <div class="bento-card bento-card-search" onclick="window.location.href='{{ url_for('music.youtube_search') }}'">
+                <div class="bento-card-header">
+                    <div class="bento-icon-box bento-icon-aurora">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </div>
+                    <span class="bento-tag">Instant Stream</span>
                 </div>
-                <span class="quick-tile-title">Your Playlists</span>
-                <div class="quick-tile-play">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="#ffffff"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                <div class="bento-card-body">
+                    <h3 class="bento-card-title">Music Explorer</h3>
+                    <p class="bento-card-desc">Stream any track live with instant cloud caching and zero storage friction</p>
                 </div>
-            </a>
+                <div style="margin-top: auto; padding-top: 14px; display: flex; align-items: center; justify-content: space-between; color: var(--aurora-green); font-size: 0.85rem; font-weight: 600;">
+                    <span>Launch Explorer</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </div>
+            </div>
 
-            <!-- Quick Tile 4: Create New Playlist -->
-            <div class="spotify-quick-tile cursor-pointer" onclick="openCreatePlaylistModal()">
-                <div class="quick-tile-art tile-create-art">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5">
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
+            <!-- Bento Card 3: Playlists & Curations -->
+            <div class="bento-card bento-card-playlists">
+                <div class="bento-card-header">
+                    <div class="bento-icon-box bento-icon-purple">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="8" y1="6" x2="21" y2="6"></line>
+                            <line x1="8" y1="12" x2="21" y2="12"></line>
+                            <line x1="8" y1="18" x2="21" y2="18"></line>
+                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                        </svg>
+                    </div>
+                    <span class="bento-tag">{{ playlists|length }} Collection{% if playlists|length != 1 %}s{% endif %}</span>
                 </div>
-                <span class="quick-tile-title">Create Playlist</span>
-                <div class="quick-tile-play">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <div class="bento-card-body">
+                    <h3 class="bento-card-title">Curated Playlists</h3>
+                    <p class="bento-card-desc">Craft custom moods and organize your favorite audio into spatial sets</p>
+                </div>
+                <div style="margin-top: auto; padding-top: 14px; display: flex; align-items: center; justify-content: space-between;">
+                    <a href="{{ url_for('playlists.index') }}" style="color: var(--purple-light); font-size: 0.85rem; font-weight: 600;">View All</a>
+                    <button class="btn btn-sm btn-secondary" onclick="openCreatePlaylistModal()">+ New</button>
+                </div>
+            </div>
+
+            <!-- Bento Card 4: VIP / Subscription Status -->
+            <div class="bento-card bento-card-membership">
+                <div class="bento-card-header">
+                    <div class="bento-icon-box {% if current_user.subscription_plan == 'plan_129' %}bento-icon-gold{% else %}bento-icon-aurora{% endif %}">
+                        {% if current_user.subscription_plan == 'plan_129' %}
+                        <span style="font-size: 1.25rem;">👑</span>
+                        {% elif current_user.subscription_plan == 'plan_59' %}
+                        <span style="font-size: 1.25rem;">⭐</span>
+                        {% else %}
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                        {% endif %}
+                    </div>
+                    <span class="bento-tag">
+                        {% if current_user.subscription_plan == 'plan_129' %}VIP Active
+                        {% elif current_user.subscription_plan == 'plan_59' %}Premium Active
+                        {% else %}Free Tier{% endif %}
+                    </span>
+                </div>
+                <div class="bento-card-body">
+                    <h3 class="bento-card-title">
+                        {% if current_user.subscription_plan == 'plan_129' %}VIP Pro Member
+                        {% elif current_user.subscription_plan == 'plan_59' %}Hybrid Premium
+                        {% else %}Upgrade Membership{% endif %}
+                    </h3>
+                    <p class="bento-card-desc">
+                        {% if current_user.subscription_plan == 'plan_129' %}Ultra HiFi Lossless 320kbps, VIP Cloud caching &amp; Priority audio rendering
+                        {% elif current_user.subscription_plan == 'plan_59' %}Ad-free streaming, unlimited playlist creation &amp; HD Audio quality
+                        {% else %}Unlock Lossless HiFi, unlimited playlists, and priority audio starting at ₹59/mo{% endif %}
+                    </p>
+                </div>
+                <div style="margin-top: auto; padding-top: 14px;">
+                    <a href="{{ url_for('subscription.plans') }}" class="btn btn-sm btn-secondary" style="color: var(--aurora-green);">
+                        {% if current_user.subscription_plan in ['plan_129', 'plan_59'] %}Manage Plan
+                        {% else %}Plans from ₹59 &rarr;{% endif %}
+                    </a>
                 </div>
             </div>
         </div>
     </section>
 
     <!-- Recently Heard Songs Section -->
-    <section class="section-block">
-        <div class="section-header">
-            <div class="section-title-wrap">
-                <h2 class="section-title">Recently Heard</h2>
-                <p class="section-desc">Tracks recently streamed across Hybrid</p>
+    <section class="section-block" style="margin-bottom: 36px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+            <div>
+                <h2 style="font-size: 1.5rem; font-weight: 800;">Recently Heard</h2>
+                <p style="font-size: 0.88rem; color: var(--text-muted);">Tracks streamed and cached across your Hybrid sessions</p>
             </div>
-            <a href="{{ url_for('music.songs') }}" class="section-link">View All Tracks &rarr;</a>
+            <a href="{{ url_for('music.songs') }}" class="btn btn-sm btn-secondary">View Library &rarr;</a>
         </div>
 
         {% if recent_songs %}
@@ -88,57 +152,64 @@
             <table class="tracks-table" id="recentTracksTable">
                 <thead>
                     <tr>
-                        <th class="th-play"></th>
-                        <th class="th-title">Title</th>
-                        <th class="th-artist">Artist</th>
-                        <th class="th-album">Album</th>
-                        <th class="th-duration">Duration</th>
-                        <th class="th-actions">Actions</th>
+                        <th style="width: 44px;">#</th>
+                        <th>Title</th>
+                        <th>Artist</th>
+                        <th>Album</th>
+                        <th>Duration</th>
+                        <th style="width: 44px;"></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for song in recent_songs %}
                     <tr class="track-row" data-song-id="{{ song.id }}" data-song-title="{{ song.title }}" data-song-artist="{{ song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=song.id) }}" data-song-lyrics="{{ song.lyrics or '' }}">
-                        <td class="td-play">
+                        <td style="text-align: center;">
                             <button class="track-play-btn" onclick="playSongFromElement(this.closest('.track-row'))" aria-label="Play track {{ song.title }}">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                                     <polygon points="5 3 19 12 5 21 5 3"></polygon>
                                 </svg>
                             </button>
                         </td>
-                        <td class="td-title">
+                        <td>
                             <div class="track-meta-cell">
-                                <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-table-thumb" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
-                                <span class="track-cell-title">{{ song.title }}</span>
+                                <div class="track-thumb-frame">
+                                    <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-table-thumb" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                                </div>
+                                <div class="track-info-cell">
+                                    <span class="track-cell-title">{{ song.title }}</span>
+                                    {% if song.lyrics %}
+                                    <span class="track-lyrics-indicator">LYRICS</span>
+                                    {% endif %}
+                                </div>
                             </div>
                         </td>
-                        <td class="td-artist">{{ song.artist }}</td>
-                        <td class="td-album">{{ song.album }}</td>
-                        <td class="td-duration">
+                        <td><span class="artist-pill">{{ song.artist }}</span></td>
+                        <td style="color: var(--text-muted); font-size: 0.88rem;">{{ song.album }}</td>
+                        <td>
                             {% set mins = (song.duration // 60)|int %}
                             {% set secs = (song.duration % 60)|int %}
-                            {{ mins }}:{{ "%02d"|format(secs) }}
+                            <span class="duration-badge">{{ mins }}:{{ "%02d"|format(secs) }}</span>
                         </td>
-                        <td class="td-actions">
-                            <div class="action-dropdown-wrapper">
-                                <button class="track-action-btn" onclick="toggleDropdown(this)" aria-label="Options for {{ song.title }}">
+                        <td>
+                            <div class="action-dropdown-wrapper" style="position: relative;">
+                                <button class="btn-glass-icon-sm" onclick="toggleDropdown(this)" aria-label="Options">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <circle cx="12" cy="12" r="1"></circle>
-                                        <circle cx="12" cy="5" r="1"></circle>
-                                        <circle cx="12" cy="19" r="1"></circle>
+                                        <circle cx="12" cy="12" r="1.5"></circle>
+                                        <circle cx="12" cy="5" r="1.5"></circle>
+                                        <circle cx="12" cy="19" r="1.5"></circle>
                                     </svg>
                                 </button>
-                                <div class="dropdown-menu">
-                                    <button onclick="queueTrackFromRow(this.closest('.track-row'))" class="dropdown-item">Add to Queue</button>
+                                <div class="dropdown-menu" style="display:none; position:absolute; right:0; top:100%; background:var(--glass-bg); backdrop-filter:var(--glass-blur); border:1px solid var(--glass-border); border-radius:var(--radius-sm); padding:8px; z-index:100; min-width:160px; box-shadow:var(--spatial-shadow-md);">
+                                    <button onclick="queueTrackFromRow(this.closest('.track-row'))" style="width:100%; text-align:left; padding:8px; border-radius:4px; font-size:0.85rem; color:var(--text-primary);">Add to Queue</button>
                                     {% if playlists %}
-                                    <div class="dropdown-divider"></div>
-                                    <span class="dropdown-header">Add to Playlist:</span>
+                                    <div style="height:1px; background:var(--glass-border); margin:4px 0;"></div>
+                                    <span style="font-size:0.75rem; color:var(--text-muted); padding:4px 8px; display:block;">Add to Playlist:</span>
                                     {% for pl in playlists %}
-                                    <button onclick="addSongToPlaylist({{ pl.id }}, {{ song.id }})" class="dropdown-item">+ {{ pl.name }}</button>
+                                    <button onclick="addSongToPlaylist({{ pl.id }}, {{ song.id }})" style="width:100%; text-align:left; padding:6px 8px; border-radius:4px; font-size:0.82rem; color:var(--aurora-green);">+ {{ pl.name }}</button>
                                     {% endfor %}
                                     {% endif %}
-                                    <div class="dropdown-divider"></div>
-                                    <button onclick="confirmDeleteSong({{ song.id }}, '{{ song.title|escape }}')" class="dropdown-item text-danger">Delete Song</button>
+                                    <div style="height:1px; background:var(--glass-border); margin:4px 0;"></div>
+                                    <button onclick="confirmDeleteSong({{ song.id }}, '{{ song.title|escape }}')" style="width:100%; text-align:left; padding:8px; border-radius:4px; font-size:0.85rem; color:#f87171;">Delete Track</button>
                                 </div>
                             </div>
                         </td>
@@ -148,29 +219,19 @@
             </table>
         </div>
         {% else %}
-        <div class="empty-state-card">
-            <div class="empty-state-icon">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#b3b3b3" stroke-width="1.5">
-                    <path d="M9 18V5l12-2v13"></path>
-                    <circle cx="6" cy="18" r="3"></circle>
-                    <circle cx="18" cy="16" r="3"></circle>
-                </svg>
-            </div>
-            <h3>Your library is empty</h3>
-            <p>Search and stream songs from our catalog to get started.</p>
-            <div class="empty-state-actions">
-                <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">Search Songs</a>
-            </div>
+        <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 36px; text-align: center;">
+            <p style="color: var(--text-muted); margin-bottom: 16px;">Your soundstage is quiet. Search any track online to stream.</p>
+            <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">Launch Explorer</a>
         </div>
         {% endif %}
     </section>
 
     <!-- Playlists Section -->
     <section class="section-block">
-        <div class="section-header">
-            <div class="section-title-wrap">
-                <h2 class="section-title">Your Playlists</h2>
-                <p class="section-desc">Custom collections curated by you</p>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+            <div>
+                <h2 style="font-size: 1.5rem; font-weight: 800;">Your Playlists</h2>
+                <p style="font-size: 0.88rem; color: var(--text-muted);">Custom sound collections created by you</p>
             </div>
             <button class="btn btn-sm btn-secondary" onclick="openCreatePlaylistModal()">+ New Playlist</button>
         </div>
@@ -180,33 +241,35 @@
             {% for pl in playlists %}
             <div class="playlist-card" onclick="navigateTo('{{ url_for('playlists.view_playlist', playlist_id=pl.id) }}')">
                 <div class="playlist-card-artwork">
-                    <div class="playlist-card-icon">
-                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#b3b3b3" stroke-width="1.8">
-                            <line x1="8" y1="6" x2="21" y2="6"></line>
-                            <line x1="8" y1="12" x2="21" y2="12"></line>
-                            <line x1="8" y1="18" x2="21" y2="18"></line>
-                            <line x1="3" y1="6" x2="3.01" y2="6"></line>
-                            <line x1="3" y1="12" x2="3.01" y2="12"></line>
-                            <line x1="3" y1="18" x2="3.01" y2="18"></line>
-                        </svg>
-                    </div>
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <line x1="8" y1="6" x2="21" y2="6"></line>
+                        <line x1="8" y1="12" x2="21" y2="12"></line>
+                        <line x1="8" y1="18" x2="21" y2="18"></line>
+                        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                    </svg>
                     <button class="playlist-floating-play-btn" onclick="event.stopPropagation(); playCurrentPlaylist({{ pl.id }});" title="Play {{ pl.name }}" aria-label="Play playlist {{ pl.name }}">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="#000000">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                             <polygon points="6 4 20 12 6 20 6 4"></polygon>
                         </svg>
                     </button>
                 </div>
                 <div class="playlist-card-body">
                     <h3 class="playlist-name">{{ pl.name }}</h3>
-                    <span class="playlist-track-count">Playlist</span>
+                    <div class="playlist-meta-row">
+                        <span>{{ pl.song_count }} track{% if pl.song_count != 1 %}s{% endif %}</span>
+                        <span>&bull;</span>
+                        <span>Collection</span>
+                    </div>
                 </div>
             </div>
             {% endfor %}
         </div>
         {% else %}
-        <div class="empty-state-card mini">
-            <p>No playlists created yet. Create playlists to organize your favorite tracks.</p>
-            <button class="btn btn-sm btn-primary" onclick="openCreatePlaylistModal()">Create First Playlist</button>
+        <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-md); padding: 36px; text-align: center;">
+            <p style="color: var(--text-muted); margin-bottom: 16px;">No playlists created yet.</p>
+            <button class="btn btn-primary" onclick="openCreatePlaylistModal()">Create First Playlist</button>
         </div>
         {% endif %}
     </section>
@@ -223,7 +286,7 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label for="newPlaylistName" class="form-label">Playlist Name</label>
-                    <input type="text" id="newPlaylistName" class="form-input" placeholder="e.g. Chill Beats, Workout Mix" maxlength="100" required>
+                    <input type="text" id="newPlaylistName" class="form-input" placeholder="e.g. Neon Cyberpunk, Late Night Drive" maxlength="100" required>
                 </div>
             </div>
             <div class="modal-footer">
