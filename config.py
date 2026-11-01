@@ -42,11 +42,15 @@ class Config:
     # File Uploads Configuration
     UPLOAD_FOLDER: Path = BASE_DIR / os.getenv("UPLOAD_FOLDER", "uploads/audio")
     COVERS_FOLDER: Path = BASE_DIR / os.getenv("COVERS_FOLDER", "uploads/covers")
+    AVATARS_FOLDER: Path = BASE_DIR / os.getenv("AVATARS_FOLDER", "uploads/avatars")
     MAX_CONTENT_LENGTH: int = int(os.getenv("MAX_CONTENT_LENGTH", 524288000))  # 500MB default request size
     DEFAULT_STORAGE_LIMIT_BYTES: int = int(os.getenv("DEFAULT_STORAGE_LIMIT_BYTES", 524288000))  # 500MB account quota for free listeners
 
     ALLOWED_AUDIO_EXTENSIONS: set = {
         "mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "webm"
+    }
+    ALLOWED_IMAGE_EXTENSIONS: set = {
+        "jpg", "jpeg", "png", "webp", "gif"
     }
 
     # Initial Admin Setup Credentials
@@ -71,6 +75,39 @@ class Config:
     YTDLP_MAX_FILESIZE: int = 52428800  # 50MB audio limit for remote downloads
     YTDLP_TIMEOUT_SECONDS: int = 120    # 2 minutes timeout
 
+    # Google OAuth 2.0 Credentials
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    GOOGLE_CLIENT_SECRET: str = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    GOOGLE_REDIRECT_URI: str = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+    GOOGLE_REDIRECT_URIS: str = os.getenv("GOOGLE_REDIRECT_URIS", "").strip()
+
+    # Discord OAuth 2.0 Credentials
+    DISCORD_CLIENT_ID: str = os.getenv("DISCORD_CLIENT_ID", "").strip()
+    DISCORD_CLIENT_SECRET: str = os.getenv("DISCORD_CLIENT_SECRET", "").strip()
+    DISCORD_REDIRECT_URI: str = os.getenv("DISCORD_REDIRECT_URI", "").strip()
+    DISCORD_REDIRECT_URIS: str = os.getenv("DISCORD_REDIRECT_URIS", "").strip()
+
+    # SMTP Mail Server Configuration (Gmail)
+    MAIL_SERVER: str = os.getenv("MAIL_SERVER", "smtp.gmail.com").strip()
+    MAIL_PORT: int = int(os.getenv("MAIL_PORT", 587))
+    MAIL_USE_TLS: bool = os.getenv("MAIL_USE_TLS", "True").lower() in ("true", "1", "yes")
+    MAIL_USE_SSL: bool = os.getenv("MAIL_USE_SSL", "False").lower() in ("true", "1", "yes")
+    MAIL_USERNAME: str = os.getenv("MAIL_USERNAME", "").strip()
+    MAIL_PASSWORD: str = os.getenv("MAIL_PASSWORD", "").strip()
+    MAIL_DEFAULT_SENDER: str = os.getenv("MAIL_DEFAULT_SENDER", "").strip()
+    MAIL_TOKEN_EXPIRY_MINUTES: int = 15  # 15 minutes token lifetime
+
+    # Public Base URL for email links (Password Reset & One-Time Magic Login)
+    # Always keep domain "https://pheasant-unique-blowfish.ngrok-free.app" so links in emails work outside localhost
+    APP_BASE_URL: str = os.getenv("APP_BASE_URL", "https://pheasant-unique-blowfish.ngrok-free.app").strip().rstrip("/")
+
+    # Ngrok Tunnel Settings
+    NGROK_AUTHTOKEN: str = os.getenv("NGROK_AUTHTOKEN", "").strip()
+    NGROK_DOMAIN: str = os.getenv("NGROK_DOMAIN", "pheasant-unique-blowfish.ngrok-free.app").strip()
+
+    # Application public URL prefix (fallback when request context unavailable)
+    SERVER_NAME_BASE: str = os.getenv("SERVER_NAME_BASE", "http://localhost").rstrip("/")
+
 
 class TestConfig(Config):
     """Configuration for testing with in-memory or temporary database."""
@@ -79,3 +116,4 @@ class TestConfig(Config):
     RATELIMIT_ENABLED: bool = False
     SESSION_COOKIE_SECURE: bool = False
     WTF_CSRF_ENABLED: bool = False
+    MAIL_SUPPRESS_SEND: bool = True

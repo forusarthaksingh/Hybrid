@@ -4,4 +4,5 @@ mutagen>=1.47.0
 yt-dlp>=2024.3.10
 python-dotenv>=1.0.0
 pytest>=8.0.0
+requests>=2.31.0
 waitress>=3.0.0

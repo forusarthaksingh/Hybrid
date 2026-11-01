@@ -6,21 +6,40 @@ Supports both Production and Testing server modes via CLI flags:
   - Production Server: python app.py --prod   (Debug Disabled, Waitress Production WSGI)
   - Default (no flag): python app.py          (Debug Disabled, Production Server)
 """
-
+import ngrok
+import time
 import argparse
 import logging
 import os
 import socket
 import sys
 from pathlib import Path
-from flask import Flask, session, g
+from flask import Flask, session, g, send_from_directory, request, abort
 
 from config import Config, TestConfig
 from database.connection import init_database, close_db
 from models.user import UserModel
 from models.playlist import PlaylistModel
 from utils.security import apply_security_headers, generate_csrf_token
-from routes import auth_bp, music_bp, playlists_bp, admin_bp, errors_bp
+from routes import auth_bp, music_bp, playlists_bp, admin_bp, errors_bp, subscription_bp
+
+
+def setup_ngrok_tunnel(port: int = 80):
+    """Optionally establish an ngrok public tunnel if credentials are configured in .env."""
+    authtoken = os.getenv("NGROK_AUTHTOKEN", "").strip()
+    domain = os.getenv("NGROK_DOMAIN", "").strip()
+    if not authtoken or "your-" in authtoken.lower():
+        return None
+    try:
+        kwargs = {"addr": port, "authtoken": authtoken}
+        if domain and "your-" not in domain.lower():
+            kwargs["domain"] = domain
+        listener = ngrok.forward(**kwargs)
+        print(f"[*] Public Ngrok Tunnel active: {listener.url()}")
+        return listener
+    except Exception as exc:
+        logging.getLogger("hybrid.app").warning(f"Could not initialize ngrok tunnel: {exc}")
+        return None
 
 
 def get_local_ip() -> str:
@@ -48,6 +67,42 @@ def setup_logging(app: Flask) -> None:
         logging.getLogger("urllib3").setLevel(logging.WARNING)
     else:
         logging.getLogger("werkzeug").setLevel(logging.INFO)
+
+
+def validate_security_environment(app: Flask) -> None:
+    """Audit environment configuration on application startup for defensive hardening."""
+    logger = logging.getLogger("hybrid.security")
+    secret = app.config.get("SECRET_KEY", "")
+    is_prod = not app.config.get("DEBUG") and not app.config.get("TESTING")
+
+    insecure_fallbacks = (
+        "hybrid-fallback-secret-key-change-in-production",
+        "hybrid-production-secret-change-this-in-production-2026",
+        "changeme",
+        "secret",
+        "123456"
+    )
+
+    if not secret or secret in insecure_fallbacks or len(secret) < 24:
+        if is_prod:
+            logger.warning(
+                "[SECURITY ADVISORY] Insecure or default SECRET_KEY detected in production! "
+                "Generating a cryptographically strong session secret key."
+            )
+            import secrets
+            app.config["SECRET_KEY"] = secrets.token_hex(32)
+        else:
+            logger.debug("[SECURITY NOTICE] Running with development SECRET_KEY.")
+
+    # Check database path is not within public static directory
+    db_path = Path(app.config.get("DATABASE_PATH", ""))
+    static_folder = Path(app.static_folder).resolve() if app.static_folder else None
+    if static_folder and db_path.exists():
+        try:
+            if db_path.resolve().is_relative_to(static_folder):
+                logger.critical(f"[SECURITY ALERT] Database file '{db_path}' is inside static folder! Move it to a private directory immediately.")
+        except Exception:
+            pass
 
 
 def create_app(config_class=None, debug: bool | None = None) -> Flask:
@@ -78,11 +133,28 @@ def create_app(config_class=None, debug: bool | None = None) -> Flask:
     mode_label = "TESTING" if app.config.get("DEBUG") else "PRODUCTION"
     logger.info(f"Initializing Spotify/Hybrid Music Listener [{mode_label} MODE]...")
 
+    # Validate security environment and secrets on startup
+    validate_security_environment(app)
+
     # Teardown context for SQLite connection cleanup
     app.teardown_appcontext(close_db)
 
     # Apply security headers on all responses
     app.after_request(apply_security_headers)
+
+    # Intercept and block access to sensitive files (dotfiles, database, source code, logs)
+    @app.before_request
+    def block_sensitive_paths():
+        path = request.path.lower()
+        if "/." in path or path.startswith("."):
+            abort(404)
+        forbidden_extensions = (
+            ".env", ".db", ".sqlite", ".sqlite3", ".py", ".pyc",
+            ".log", ".sql", ".sh", ".bat", ".cmd", ".bak", ".swp", ".ini"
+        )
+        for ext in forbidden_extensions:
+            if path.endswith(ext) or f"{ext}?" in path or f"{ext}/" in path:
+                abort(404)
 
     # Context processor for global template variables
     @app.context_processor
@@ -91,15 +163,47 @@ def create_app(config_class=None, debug: bool | None = None) -> Flask:
         top_playlists = []
         user_id = session.get("user_id")
         if user_id:
-            is_admin = bool(session.get("is_admin", False))
-            is_subscribed = bool(session.get("is_subscribed", False))
-            user_info = {
-                "id": user_id,
-                "username": session.get("username", "User"),
-                "is_admin": is_admin,
-                "is_subscribed": is_subscribed,
-                "has_unlimited": is_admin or is_subscribed
-            }
+            try:
+                user_row = UserModel.get_by_id(user_id)
+            except Exception:
+                user_row = None
+
+            if user_row:
+                is_admin = bool(user_row.get("is_admin", False))
+                is_subscribed = bool(user_row.get("is_subscribed", False))
+                user_info = {
+                    "id": user_id,
+                    "uid": user_row.get("uid", ""),
+                    "username": user_row.get("username") or session.get("username", "User"),
+                    "name": user_row.get("name", ""),
+                    "email": user_row.get("email", ""),
+                    "phone": user_row.get("phone", ""),
+                    "gender": user_row.get("gender", ""),
+                    "profile_photo": user_row.get("profile_photo", ""),
+                    "subscription_plan": user_row.get("subscription_plan", "free"),
+                    "is_admin": is_admin,
+                    "is_subscribed": is_subscribed,
+                    "is_active": bool(user_row.get("is_active", 1)),
+                    "has_unlimited": is_admin or is_subscribed
+                }
+            else:
+                is_admin = bool(session.get("is_admin", False))
+                is_subscribed = bool(session.get("is_subscribed", False))
+                user_info = {
+                    "id": user_id,
+                    "uid": session.get("uid", ""),
+                    "username": session.get("username", "User"),
+                    "name": session.get("name", ""),
+                    "email": "",
+                    "phone": "",
+                    "gender": "",
+                    "profile_photo": session.get("profile_photo", ""),
+                    "subscription_plan": session.get("subscription_plan", "free"),
+                    "is_admin": is_admin,
+                    "is_subscribed": is_subscribed,
+                    "is_active": bool(session.get("is_active", True)),
+                    "has_unlimited": is_admin or is_subscribed
+                }
             try:
                 top_playlists = PlaylistModel.get_top_played_by_user(user_id, limit=2)
             except Exception:
@@ -117,6 +221,16 @@ def create_app(config_class=None, debug: bool | None = None) -> Flask:
     app.register_blueprint(playlists_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(errors_bp)
+    app.register_blueprint(subscription_bp)
+
+    @app.route("/favicon.ico")
+    def favicon():
+        """Serve browser tab favicon icon directly."""
+        return send_from_directory(
+            str(Path(app.static_folder) / "images"),
+            "favicon.ico",
+            mimetype="image/vnd.microsoft.icon"
+        )
 
     # Automatic Database initialization on application startup
     with app.app_context():
@@ -197,6 +311,8 @@ def run_server(mode: str = "prod", host: str = "0.0.0.0", port: int = 80) -> Non
     - 'prod': Debug Disabled, Waitress Production WSGI Server.
     """
     local_ip = get_local_ip()
+    # Establish public tunnel if configured in .env
+    setup_ngrok_tunnel(port)
 
     if mode == "test":
         app = create_app(debug=True)
