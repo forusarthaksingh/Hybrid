@@ -4,6 +4,7 @@ strict timeouts, size limits, and safe argument array execution.
 """
 
 import re
+import io
 import sys
 import json
 import uuid
@@ -16,6 +17,7 @@ import urllib.request
 from pathlib import Path
 from typing import Tuple, Optional, Dict, Any, List
 from flask import current_app
+from PIL import Image
 
 from models.song import SongModel
 from models.playlist import PlaylistModel
@@ -124,6 +126,69 @@ class YouTubeService:
             if video_id:
                 with _IMPORT_LOCK:
                     _IN_FLIGHT_IMPORTS.discard(video_id)
+
+    @classmethod
+    def download_square_thumbnail(cls, video_id: str, covers_dir: Path) -> Optional[str]:
+        """
+        Download the YouTube video thumbnail, crop black letterbox borders and center-crop
+        to a pristine 1:1 square, save to covers_dir, and return the cover filename.
+        """
+        if not video_id:
+            return None
+
+        cover_filename = f"yt_{video_id}.jpg"
+        out_path = Path(covers_dir) / cover_filename
+        if out_path.exists() and out_path.stat().st_size > 1000:
+            return cover_filename
+
+        urls_to_try = [
+            f"https://i.ytimg.com/vi/{video_id}/maxresdefault.jpg",
+            f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+            f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg",
+        ]
+
+        img_bytes = None
+        for u in urls_to_try:
+            try:
+                req = urllib.request.Request(
+                    u,
+                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    if resp.status == 200:
+                        data = resp.read()
+                        if len(data) > 1000:
+                            img_bytes = data
+                            break
+            except Exception:
+                continue
+
+        if not img_bytes:
+            return None
+
+        try:
+            im = Image.open(io.BytesIO(img_bytes))
+            w, h = im.size
+            # YouTube standard 4:3 (480x360) has 45px black letterbox top and bottom
+            if abs(w / h - 4/3) < 0.05:
+                im = im.crop((0, int(0.125 * h), w, int(0.875 * h)))
+                w, h = im.size
+
+            # Center-crop to 1:1 square
+            side = min(w, h)
+            left = (w - side) // 2
+            top = (h - side) // 2
+            im = im.crop((left, top, left + side, top + side))
+            im = im.resize((500, 500), Image.Resampling.LANCZOS)
+            if im.mode in ('RGBA', 'P'):
+                im = im.convert('RGB')
+
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            im.save(out_path, format="JPEG", quality=90)
+            return cover_filename
+        except Exception as exc:
+            logger.warning(f"Failed to process square thumbnail for video {video_id}: {exc}")
+            return None
 
     @classmethod
     def _execute_import(
@@ -341,6 +406,11 @@ class YouTubeService:
             except Exception as exc:
                 logger.debug(f"Could not write sidecar lyrics file: {exc}")
 
+        # Determine square cover filename
+        cover_filename = mutagen_meta.get("cover_filename")
+        if not cover_filename and video_id:
+            cover_filename = cls.download_square_thumbnail(video_id, covers_dir)
+
         # 5. Insert into Database with lyrics permanently stored
         song_id = SongModel.create(
             owner_id=owner_id,
@@ -354,7 +424,7 @@ class YouTubeService:
             file_size=file_size,
             source_type="url",
             source_url=url,
-            cover_filename=mutagen_meta.get("cover_filename"),
+            cover_filename=cover_filename,
             lyrics=lyrics_json
         )
 

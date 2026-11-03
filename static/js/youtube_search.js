@@ -146,7 +146,7 @@ async function executeSearch(query) {
     try {
         const res = await fetchWithCsrf('/api/youtube/search', {
             method: 'POST',
-            body: { query: cleanQuery }
+            body: { query: cleanQuery, limit: 8 }
         });
 
         // Drop stale search results if another query was launched
@@ -195,183 +195,89 @@ function escapeHtml(str) {
 }
 
 /**
- * Render Spotify's iconic split search results layout:
- * - Left side: Top Result card with Play Live & Save actions
- * - Right side: Top 4 songs compact tracklist with hover play
- * - Bottom: Full grid of more matching songs with live play & save
+ * Render Search Results as a clean Tracks Table matching library/playlist view
+ * with strictly square-format thumbnails, play actions, and playlist addition.
  */
 function renderSpotifyResults(query, tracks) {
     const queryDisplay = document.getElementById('ytDisplayQuery');
     if (queryDisplay) queryDisplay.textContent = query;
 
-    const topResult = tracks[0];
-    const songListTracks = tracks.slice(0, Math.min(5, tracks.length));
-    const extraTracks = tracks.slice(1);
+    const tableBody = document.getElementById('ytTracksTableBody');
+    if (tableBody) {
+        tableBody.innerHTML = '';
+        tracks.forEach((track, idx) => {
+            const isLocalTrack = !!track.is_local;
+            const hasLyrics = !!track.lyrics || (Array.isArray(track.lyrics) && track.lyrics.length > 0);
+            const artistName = track.channel || track.artist || 'Unknown Artist';
+            const albumName = track.album || (track.formatted_views ? track.formatted_views : 'Web Import');
+            const thumbUrl = track.thumbnail_url || `/api/youtube/thumbnail/${encodeURIComponent(track.id)}`;
 
-    // 1. Render Top Result Card
-    const topResultContainer = document.getElementById('ytTopResultContainer');
-    if (topResultContainer && topResult) {
-        const isLocalTop = !!topResult.is_local;
-        const topPlayTitle = isLocalTop ? 'Play from library' : 'Play live';
-        const topPlayText = isLocalTop ? 'Play' : 'Play Live';
+            const tr = document.createElement('tr');
+            tr.className = 'track-row';
+            tr.id = `songRow-${track.id}`;
+            tr.style.cursor = 'pointer';
+            tr.onclick = (e) => {
+                if (e.target.closest('button')) return;
+                playLiveTrack(track.id);
+            };
 
-        topResultContainer.innerHTML = `
-            <div class="spotify-top-card" id="topCard-${escapeHtml(topResult.id)}">
-                <div class="top-card-image-wrap">
-                    <img src="${escapeHtml(topResult.thumbnail_url)}" 
-                         alt="${escapeHtml(topResult.title)}" 
-                         class="top-card-thumb" 
-                         loading="lazy" 
-                         onerror="this.src='/static/images/default-cover.svg'">
-                    <button type="button" class="top-card-preview-btn" id="btnLiveTopPlay-${escapeHtml(topResult.id)}" 
-                            onclick="playLiveTrack('${escapeHtml(topResult.id)}')" 
-                            title="${topPlayTitle}">
-                        <svg class="play-icon-svg" width="22" height="22" viewBox="0 0 24 24" fill="#000000">
-                            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            tr.innerHTML = `
+                <td style="width: 44px; text-align: center; color: var(--text-muted); font-size: 0.85rem; font-weight: 600;">
+                    ${idx + 1}
+                </td>
+                <td style="width: 44px; text-align: center;">
+                    <button type="button" class="track-play-btn" id="btnLiveRow-${escapeHtml(track.id)}" 
+                            onclick="event.stopPropagation(); playLiveTrack('${escapeHtml(track.id)}')" 
+                            aria-label="Play track ${escapeHtml(track.title)}" 
+                            title="${isLocalTrack ? 'Play track' : 'Play live stream'}">
+                        <svg class="row-play-svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
                         </svg>
                     </button>
-                </div>
-                <h3 class="top-card-title" id="topCardTitle-${escapeHtml(topResult.id)}" title="${escapeHtml(topResult.title)}">${escapeHtml(topResult.title)}</h3>
-                <div class="top-card-meta">
-                    <span class="top-card-artist" title="${escapeHtml(topResult.channel)}">${escapeHtml(topResult.channel)}</span>
-                    <span class="top-card-badge">Song</span>
-                    ${topResult.formatted_views ? `<span class="top-card-views">• ${escapeHtml(topResult.formatted_views)}</span>` : ''}
-                </div>
-                <div class="top-card-actions">
-                    <button type="button" class="spotify-btn-play-live" id="btnLiveTopAction-${escapeHtml(topResult.id)}" 
-                            onclick="playLiveTrack('${escapeHtml(topResult.id)}')">
-                        <svg class="action-play-svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                            <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                        </svg>
-                        <span class="live-action-text">${topPlayText}</span>
-                    </button>
-                    <button type="button" class="spotify-btn-save playlist-btn" id="btnPlaylistTop-${escapeHtml(topResult.id)}" 
-                            onclick="openAddToPlaylistModal('${escapeHtml(topResult.id)}')">
-                        <svg class="save-icon-plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                </td>
+                <td>
+                    <div class="track-meta-cell">
+                        <div class="track-thumb-frame">
+                            <img src="${escapeHtml(thumbUrl)}" 
+                                 alt="${escapeHtml(track.title)}" 
+                                 class="track-table-thumb" 
+                                 loading="lazy" 
+                                 onerror="this.src='/api/youtube/thumbnail/${escapeHtml(track.id)}'">
+                        </div>
+                        <div class="track-info-cell">
+                            <span class="track-cell-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</span>
+                            ${hasLyrics ? '<span class="track-lyrics-indicator">LYRICS</span>' : ''}
+                        </div>
+                    </div>
+                </td>
+                <td>
+                    <span class="artist-pill" title="${escapeHtml(artistName)}">${escapeHtml(artistName)}</span>
+                </td>
+                <td style="color: var(--text-muted); font-size: 0.88rem;">
+                    ${escapeHtml(albumName)}
+                </td>
+                <td>
+                    <span class="duration-badge">${escapeHtml(track.duration_formatted || '0:00')}</span>
+                </td>
+                <td style="text-align: right;">
+                    <button type="button" class="btn btn-sm btn-glass playlist-add-btn" id="btnAddRow-${escapeHtml(track.id)}" 
+                            onclick="event.stopPropagation(); openAddToPlaylistModal('${escapeHtml(track.id)}')" 
+                            style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 0.82rem; border-radius: var(--radius-pill); white-space: nowrap;">
+                        <svg class="save-icon-plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                         </svg>
-                        <span class="save-btn-text">Add to Playlist</span>
+                        <span>Add to Playlist</span>
                     </button>
-                </div>
-            </div>
-        `;
-
-        // If track is not yet locally cached, pre-fetch lyrics & first 10s audio
-        if (!isLocalTop) {
-            prefetchTopRecommendation(topResult, currentSearchId);
-        }
-    }
-
-    // 2. Render Songs List (Right Column)
-    const songsListContainer = document.getElementById('ytSongsListContainer');
-    if (songsListContainer) {
-        songsListContainer.innerHTML = '';
-        songListTracks.forEach((track, idx) => {
-            const isLocalTrack = !!track.is_local;
-            const rowAddBtn = `
-                <button class="spotify-row-save-btn playlist-add-btn" id="btnAddRow-${escapeHtml(track.id)}" 
-                        title="Add to Playlist" 
-                        onclick="event.stopPropagation(); openAddToPlaylistModal('${escapeHtml(track.id)}')">
-                    <svg class="save-icon-plus" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                        <line x1="12" y1="5" x2="12" y2="19"></line>
-                        <line x1="5" y1="12" x2="19" y2="12"></line>
-                    </svg>
-                </button>
+                </td>
             `;
-
-            const row = document.createElement('div');
-            row.className = 'spotify-song-row';
-            row.id = `songRow-${track.id}`;
-            row.innerHTML = `
-                <div class="song-row-left" onclick="playLiveTrack('${escapeHtml(track.id)}')">
-                    <div class="song-row-num-wrap">
-                        <span class="song-row-number">${idx + 1}</span>
-                        <button type="button" class="song-row-play-btn" id="btnLiveRow-${escapeHtml(track.id)}" 
-                                title="${isLocalTrack ? 'Play track' : 'Play live stream'}">
-                            <svg class="row-play-svg" width="12" height="12" viewBox="0 0 24 24" fill="#000000">
-                                <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                            </svg>
-                        </button>
-                    </div>
-                    <div class="song-row-thumb-wrap">
-                        <img src="${escapeHtml(track.thumbnail_url)}" 
-                             alt="${escapeHtml(track.title)}" 
-                             class="song-row-thumb" 
-                             loading="lazy" 
-                             onerror="this.src='/static/images/default-cover.svg'">
-                    </div>
-                    <div class="song-row-info">
-                        <div class="song-row-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</div>
-                        <div class="song-row-artist" title="${escapeHtml(track.channel)}">${escapeHtml(track.channel)}</div>
-                    </div>
-                </div>
-                <div class="song-row-right">
-                    <span class="song-row-duration">${escapeHtml(track.duration_formatted)}</span>
-                    ${rowAddBtn}
-                </div>
-            `;
-            songsListContainer.appendChild(row);
+            tableBody.appendChild(tr);
         });
     }
 
-    // 3. Render More Tracks Grid (Bottom Section)
-    const moreSection = document.querySelector('.spotify-more-section');
-    const moreGrid = document.getElementById('ytMoreGrid');
-    if (moreGrid) {
-        moreGrid.innerHTML = '';
-        if (extraTracks.length === 0) {
-            if (moreSection) moreSection.style.display = 'none';
-        } else {
-            if (moreSection) moreSection.style.display = 'block';
-            extraTracks.forEach(track => {
-                const isLocalTrack = !!track.is_local;
-                const cardPlayText = isLocalTrack ? 'Play' : 'Play Live';
-                const cardAddBtn = `
-                    <button type="button" class="spotify-card-save-btn playlist-add-btn" id="btnAddCard-${escapeHtml(track.id)}" 
-                            onclick="event.stopPropagation(); openAddToPlaylistModal('${escapeHtml(track.id)}')">
-                        <svg class="save-icon-plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <line x1="12" y1="5" x2="12" y2="19"></line>
-                            <line x1="5" y1="12" x2="19" y2="12"></line>
-                        </svg>
-                        <span>Playlist</span>
-                    </button>
-                `;
-
-                const card = document.createElement('div');
-                card.className = 'spotify-track-card';
-                card.id = `moreCard-${track.id}`;
-                card.innerHTML = `
-                    <div class="card-thumb-wrap">
-                        <img src="${escapeHtml(track.thumbnail_url)}" 
-                             alt="${escapeHtml(track.title)}" 
-                             class="card-thumb-img" 
-                             loading="lazy" 
-                             onerror="this.src='/static/images/default-cover.svg'">
-                        <button type="button" class="card-play-hover-btn" id="btnLiveCardPlay-${escapeHtml(track.id)}" 
-                                onclick="playLiveTrack('${escapeHtml(track.id)}')">
-                            <svg class="card-play-svg" width="18" height="18" viewBox="0 0 24 24" fill="#000000">
-                                <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                            </svg>
-                        </button>
-                        <span class="card-duration-badge">${escapeHtml(track.duration_formatted)}</span>
-                    </div>
-                    <h4 class="card-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</h4>
-                    <div class="card-artist" title="${escapeHtml(track.channel)}">${escapeHtml(track.channel)}</div>
-                    <div class="card-footer">
-                        <button type="button" class="spotify-card-play-btn" id="btnLiveCardAction-${escapeHtml(track.id)}" 
-                                onclick="playLiveTrack('${escapeHtml(track.id)}')">
-                            <svg class="card-action-svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                                <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                            </svg>
-                            <span class="card-action-text">${cardPlayText}</span>
-                        </button>
-                        ${cardAddBtn}
-                    </div>
-                `;
-                moreGrid.appendChild(card);
-            });
-        }
+    // Prefetch top recommendation for instant start
+    if (tracks.length > 0 && !tracks[0].is_local) {
+        prefetchTopRecommendation(tracks[0], currentSearchId);
     }
 }
 
@@ -780,13 +686,14 @@ function syncLivePlayingButtons() {
         const rowPlayBtn = document.getElementById(`btnLiveRow-${track.id}`);
 
         if (songRow) {
+            songRow.classList.toggle('playing', activePlaying);
             songRow.classList.toggle('is-playing', activePlaying);
         }
 
         if (rowPlayBtn) {
             rowPlayBtn.innerHTML = activePlaying
-                ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="#000000"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`
-                : `<svg width="12" height="12" viewBox="0 0 24 24" fill="#000000"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+                ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`
+                : `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
         }
 
         // More Cards

@@ -141,6 +141,22 @@ class SongModel:
         return cursor.rowcount > 0
 
     @staticmethod
+    def update_cover(song_id: int, cover_filename: Optional[str]) -> bool:
+        """Update cover filename for an existing song."""
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute(
+            """
+            UPDATE songs
+            SET cover_filename = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?;
+            """,
+            (cover_filename, song_id)
+        )
+        db.commit()
+        return cursor.rowcount > 0
+
+    @staticmethod
     def delete(song_id: int) -> bool:
         """Delete a song by primary key ID."""
         db = get_db()

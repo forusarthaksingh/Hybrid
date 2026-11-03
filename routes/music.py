@@ -222,6 +222,7 @@ def record_play_history():
 
 
 @music_bp.route("/api/songs/<int:song_id>/cover")
+@music_bp.route("/songs/<int:song_id>/cover")
 @login_required
 def song_cover(song_id: int):
     """Serve album artwork or fall back to default cover."""
@@ -230,13 +231,49 @@ def song_cover(song_id: int):
     if not song:
         abort(404)
 
+    covers_dir = Path(current_app.config["COVERS_FOLDER"])
     if song.get("cover_filename"):
-        covers_dir = Path(current_app.config["COVERS_FOLDER"])
         cover_path = covers_dir / song["cover_filename"]
         if is_safe_path(covers_dir, cover_path) and cover_path.exists():
             return send_from_directory(str(covers_dir), song["cover_filename"])
 
+    # Fallback to downloading square YouTube thumbnail if track has YouTube source
+    source_url = song.get("source_url") or ""
+    vid_match = re.search(r"(?:v=|\/)([a-zA-Z0-9_-]{11})", source_url)
+    if vid_match:
+        from services.youtube_service import YouTubeService
+        video_id = vid_match.group(1)
+        cover_name = YouTubeService.download_square_thumbnail(video_id, covers_dir)
+        if cover_name:
+            SongModel.update_cover(song_id, cover_name)
+            return send_from_directory(str(covers_dir), cover_name)
+
     # Fallback to default vector SVG cover
+    return redirect(url_for("static", filename="images/default-cover.svg"))
+
+
+@music_bp.route("/api/youtube/thumbnail/<video_id>")
+def youtube_thumbnail(video_id: str):
+    """
+    Serve square cropped thumbnail for a YouTube video, downloading and saving
+    it permanently to uploads/covers/ on demand.
+    """
+    clean_id = (video_id or "").strip()
+    if not clean_id or not re.match(r"^[a-zA-Z0-9_-]{11}$", clean_id):
+        return redirect(url_for("static", filename="images/default-cover.svg"))
+
+    covers_dir = Path(current_app.config["COVERS_FOLDER"])
+    cover_filename = f"yt_{clean_id}.jpg"
+    cover_path = covers_dir / cover_filename
+
+    if is_safe_path(covers_dir, cover_path) and cover_path.exists() and cover_path.stat().st_size > 1000:
+        return send_from_directory(str(covers_dir), cover_filename)
+
+    from services.youtube_service import YouTubeService
+    downloaded_name = YouTubeService.download_square_thumbnail(clean_id, covers_dir)
+    if downloaded_name:
+        return send_from_directory(str(covers_dir), downloaded_name)
+
     return redirect(url_for("static", filename="images/default-cover.svg"))
 
 
@@ -346,12 +383,29 @@ def api_youtube_search():
             "from_database": True
         })
 
-    # 2. Not in local database: Query external search (only top recommendation from yt-dlp)
-    success, error_msg, results = YouTubeService.search_youtube(query, max_results=1)
+    # 2. Query external search
+    limit = int(data.get("limit") or data.get("max_results") or 1)
+    limit = max(1, min(limit, 20))
+    success, error_msg, results = YouTubeService.search_youtube(query, max_results=limit)
     if not success:
         return jsonify({"success": False, "error": error_msg or "Failed to search."}), 500
 
-    results = results[:1] if results else []
+    results = results or []
+
+    # Ensure all search results point to square thumbnails and trigger download in background
+    covers_dir = Path(current_app.config["COVERS_FOLDER"])
+    for item in results:
+        vid = item.get("id")
+        if vid:
+            item["thumbnail_url"] = f"/api/youtube/thumbnail/{vid}"
+            try:
+                threading.Thread(
+                    target=YouTubeService.download_square_thumbnail,
+                    args=(vid, covers_dir),
+                    daemon=True
+                ).start()
+            except Exception:
+                pass
 
     # 3. Automatically download recommendation #1 with lyrics into the global catalog
     if results:

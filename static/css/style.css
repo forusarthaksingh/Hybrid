@@ -968,6 +968,7 @@ img {
 .track-thumb-frame {
     width: 44px;
     height: 44px;
+    aspect-ratio: 1 / 1;
     border-radius: var(--radius-xs);
     overflow: hidden;
     background: rgba(0, 0, 0, 0.3);
@@ -978,7 +979,9 @@ img {
 .track-table-thumb {
     width: 100%;
     height: 100%;
+    aspect-ratio: 1 / 1;
     object-fit: cover;
+    display: block;
 }
 
 .track-info-cell {
