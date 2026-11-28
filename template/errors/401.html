@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}401 - Unauthorized{% endblock %}
+
+{% block content %}
+<div style="display: flex; align-items: center; justify-content: center; min-height: 50vh; text-align: center;">
+    <div class="bento-card" style="max-width: 500px; padding: 40px; align-items: center;">
+        <span class="badge badge-danger" style="font-size: 1.1rem; padding: 6px 16px; margin-bottom: 16px;">401</span>
+        <h1 style="font-size: 1.8rem; font-weight: 800; margin-bottom: 8px;">Authentication Required</h1>
+        <p style="color: var(--text-muted); margin-bottom: 24px;">{{ error_message or "You must be authenticated to access this page." }}</p>
+        <div style="display: flex; gap: 12px;">
+            <a href="{{ url_for('auth.login') }}" class="btn btn-primary">Sign In</a>
+            <a href="{{ url_for('music.home') }}" class="btn btn-secondary">Return Home</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+
+{% block title %}Synced Lyrics Manager - Admin Portal{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<style>
+.lyrics-manager-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px 20px 80px;
+}
+.lyrics-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+.lyrics-header-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.lyrics-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.refresh-all-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, var(--aurora-mint, #34d399), var(--aurora-cyan, #06b6d4));
+    color: #0b1120;
+    font-weight: 700;
+    padding: 10px 20px;
+    border-radius: var(--radius-pill);
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(52, 211, 153, 0.35);
+    transition: var(--trans-smooth);
+}
+.refresh-all-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 24px rgba(52, 211, 153, 0.5);
+}
+.refresh-all-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+.search-filter-bar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+.search-filter-input {
+    flex: 1;
+    min-width: 260px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 16px;
+    color: #fff;
+    font-size: 0.92rem;
+    outline: none;
+    transition: var(--trans-smooth);
+}
+.search-filter-input:focus {
+    border-color: var(--aurora-mint, #34d399);
+    background: rgba(255, 255, 255, 0.08);
+}
+.lyrics-table-cover {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-xs);
+    object-fit: cover;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.source-link-cell a {
+    color: var(--aurora-cyan, #38bdf8);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.82rem;
+    font-family: monospace;
+}
+.source-link-cell a:hover {
+    text-decoration: underline;
+}
+.batch-log-panel {
+    display: none;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    margin-bottom: 24px;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.85rem;
+    color: #a7f3d0;
+    max-height: 200px;
+    overflow-y: auto;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="lyrics-manager-container">
+    <!-- Header -->
+    <div class="lyrics-header">
+        <div class="lyrics-header-left">
+            <div class="admin-badge-pill">LYRICS &amp; SOURCE DATA CATALOG</div>
+            <h1 style="font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em;">Synced Lyrics Management</h1>
+            <p style="font-size: 0.94rem; color: var(--text-muted);">View stored audio download links, inspect time-coded lyrics availability, and re-download fresh lyrics on demand.</p>
+        </div>
+        <div class="lyrics-header-actions">
+            <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary" style="border-radius: var(--radius-pill); padding: 10px 18px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                Dashboard
+            </a>
+            <button id="btnRefreshAllLyrics" class="refresh-all-btn" onclick="triggerRefreshAllLyrics()">
+                <svg id="refreshAllIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <polyline points="1 20 1 14 7 14"></polyline>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+                <span id="refreshAllLabel">Refresh All Lyrics</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Metrics Cards -->
+    <div class="admin-metrics-grid">
+        <div class="metric-card">
+            <div class="metric-icon-box icon-purple">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value">{{ total_songs }}</span>
+                <span class="metric-label">Total Audio Tracks</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-green">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="statWithLyrics">{{ with_lyrics }}</span>
+                <span class="metric-label">Synced Lyrics Ready</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-blue">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value">{{ with_source }}</span>
+                <span class="metric-label">Stored Source Links</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-orange">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="statMissingLyrics">{{ total_songs - with_lyrics }}</span>
+                <span class="metric-label">Missing Lyrics</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch Refresh Activity Log -->
+    <div id="batchRefreshLogPanel" class="batch-log-panel">
+        <div style="font-weight: 700; color: #fff; margin-bottom: 8px;">Batch Refresh Activity Log:</div>
+        <div id="batchRefreshLogContent"></div>
+    </div>
+
+    <!-- Search and Filter Bar -->
+    <div class="search-filter-bar">
+        <input type="text" id="lyricsFilterInput" class="search-filter-input" placeholder="Search track title, artist, or YouTube URL..." oninput="filterLyricsCatalog()">
+        <select id="lyricsStatusFilter" class="admin-plan-dropdown" onchange="filterLyricsCatalog()" style="padding: 10px 14px;">
+            <option value="all">All Tracks</option>
+            <option value="synced">Synced Lyrics Ready</option>
+            <option value="missing">Missing Lyrics</option>
+            <option value="has_link">With Stored Link</option>
+        </select>
+    </div>
+
+    <!-- Tracks Table -->
+    <div class="section-block">
+        <div class="tracks-table-container">
+            <table class="tracks-table" id="lyricsCatalogTable">
+                <thead>
+                    <tr>
+                        <th style="width: 60px;">Cover</th>
+                        <th>Title</th>
+                        <th>Artist</th>
+                        <th>Source YouTube Link</th>
+                        <th>Lyrics Status</th>
+                        <th style="text-align: right;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in songs %}
+                    <tr class="lyrics-track-row" 
+                        id="lyricsRow-{{ s.id }}" 
+                        data-has-lyrics="{{ 'true' if s.has_lyrics else 'false' }}"
+                        data-has-source="{{ 'true' if s.source_url else 'false' }}"
+                        data-search="{{ s.title|lower }} {{ s.artist|lower }} {{ s.source_url|lower }}">
+                        <td>
+                            <img src="{{ s.cover_url }}" alt="Cover" class="lyrics-table-cover" onerror="this.onerror=null; this.src='/static/images/default-album.png';">
+                        </td>
+                        <td>
+                            <div style="font-weight: 700; color: #ffffff;">{{ s.title }}</div>
+                            <div style="font-size: 0.78rem; color: var(--text-dim);">#{{ s.id }} &bull; {{ s.album }}</div>
+                        </td>
+                        <td style="color: var(--text-muted);">{{ s.artist }}</td>
+                        <td class="source-link-cell">
+                            {% if s.source_url %}
+                            <a href="{{ s.source_url }}" target="_blank" rel="noopener noreferrer" title="{{ s.source_url }}">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                    <polyline points="15 3 21 3 21 9"></polyline>
+                                    <line x1="10" y1="14" x2="21" y2="3"></line>
+                                </svg>
+                                {{ s.source_url }}
+                            </a>
+                            {% else %}
+                            <span style="font-size: 0.8rem; color: var(--text-dim); font-style: italic;">No link stored</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if s.has_lyrics %}
+                            <span class="badge badge-subscribed" id="lyricBadge-{{ s.id }}">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;">
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                </svg>
+                                Synced
+                            </span>
+                            {% else %}
+                            <span class="badge badge-free" id="lyricBadge-{{ s.id }}">
+                                Missing
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: right;">
+                            <button class="btn btn-sm btn-secondary" 
+                                    id="btnRefreshSingle-{{ s.id }}"
+                                    onclick="triggerRefreshSingleLyrics({{ s.id }}, '{{ s.title|escape }}')">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;">
+                                    <polyline points="23 4 23 10 17 10"></polyline>
+                                    <polyline points="1 20 1 14 7 14"></polyline>
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                </svg>
+                                Refresh Lyrics
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function filterLyricsCatalog() {
+    const q = (document.getElementById('lyricsFilterInput').value || '').trim().toLowerCase();
+    const filterType = document.getElementById('lyricsStatusFilter').value;
+    const rows = document.querySelectorAll('.lyrics-track-row');
+
+    rows.forEach(row => {
+        const text = row.getAttribute('data-search') || '';
+        const hasLyrics = row.getAttribute('data-has-lyrics') === 'true';
+        const hasSource = row.getAttribute('data-has-source') === 'true';
+
+        let matchesSearch = !q || text.includes(q);
+        let matchesFilter = true;
+
+        if (filterType === 'synced') matchesFilter = hasLyrics;
+        else if (filterType === 'missing') matchesFilter = !hasLyrics;
+        else if (filterType === 'has_link') matchesFilter = hasSource;
+
+        row.style.display = (matchesSearch && matchesFilter) ? '' : 'none';
+    });
+}
+
+async function triggerRefreshSingleLyrics(songId, songTitle) {
+    const btn = document.getElementById(`btnRefreshSingle-${songId}`);
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-sm"></span> Refreshing...`;
+    }
+
+    try {
+        const res = await fetchWithCsrf(`/admin/api/lyrics/refresh/${songId}`, { method: 'POST' });
+        if (res.ok && res.data.success) {
+            showToast(res.data.message || `Lyrics refreshed for "${songTitle}".`, 'success');
+            const badge = document.getElementById(`lyricBadge-${songId}`);
+            if (badge) {
+                badge.className = 'badge badge-subscribed';
+                badge.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><polyline points="20 6 9 17 4 12"></polyline></svg> Synced`;
+            }
+            const row = document.getElementById(`lyricsRow-${songId}`);
+            if (row) row.setAttribute('data-has-lyrics', 'true');
+        } else {
+            showToast((res.data && res.data.message) || 'Could not fetch lyrics.', 'warning');
+        }
+    } catch (e) {
+        showToast('Error refreshing lyrics.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg> Refresh Lyrics`;
+        }
+    }
+}
+
+async function triggerRefreshAllLyrics() {
+    const btn = document.getElementById('btnRefreshAllLyrics');
+    const label = document.getElementById('refreshAllLabel');
+    const logPanel = document.getElementById('batchRefreshLogPanel');
+    const logContent = document.getElementById('batchRefreshLogContent');
+
+    if (btn) btn.disabled = true;
+    if (label) label.textContent = 'Refreshing All Lyrics...';
+    if (logPanel) logPanel.style.display = 'block';
+    if (logContent) logContent.innerHTML = 'Connecting to audio catalogs & lyric decoders...\n';
+
+    try {
+        const res = await fetchWithCsrf('/admin/api/lyrics/refresh-all', { method: 'POST' });
+        if (res.ok && res.data.success) {
+            showToast(res.data.message, 'success');
+            if (logContent && res.data.logs) {
+                logContent.innerHTML = res.data.logs.map(l => `<div>&bull; ${l}</div>`).join('');
+            }
+            // Update counts if present
+            if (res.data.updated !== undefined) {
+                const stat = document.getElementById('statWithLyrics');
+                if (stat) stat.textContent = res.data.updated;
+            }
+        } else {
+            showToast((res.data && res.data.error) || 'Failed to refresh all lyrics.', 'error');
+        }
+    } catch (e) {
+        showToast('Batch lyrics refresh encountered a network error.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+        if (label) label.textContent = 'Refresh All Lyrics';
+    }
+}
+</script>
+{% endblock %}

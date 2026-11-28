@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+
+{% block title %}Search &amp; Explore{% endblock %}
+
+{% block content %}
+<div class="search-lab-container spotify-search-container" id="spotifySearchPage">
+    <!-- Top Search Bar & Controls (Prompt Section 5: Large search input with search icon) -->
+    <div class="search-lab-header spotify-top-controls">
+        <div class="search-hero-badge">
+            <span class="live-pulse-dot"></span>
+            <span>HUMA MUSIC EXPLORER</span>
+        </div>
+        <h1 class="search-hero-title">Discover <span class="gradient-text">Infinite Sound</span></h1>
+        <p class="search-hero-sub">Instant cloud streaming, lossless caching, and real-time synchronized lyrics.</p>
+
+        <form id="ytSearchForm" method="POST" action="javascript:void(0);" data-no-spa="true" onsubmit="handleYoutubeSearch(event); return false;">
+            <div class="search-input-capsule spotify-search-row">
+                <!-- Search Input Box -->
+                <div class="search-input-wrapper spotify-search-box">
+                    <svg class="search-lens-icon spotify-search-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="text" id="ytSearchInput" class="search-field spotify-search-input" 
+                           placeholder="Search songs, artists, albums, or paste YouTube link..." 
+                           value="{{ initial_query or '' }}" 
+                           autocomplete="off" spellcheck="false" required autofocus>
+                    <button type="button" class="search-clear-btn spotify-clear-btn" id="btnYtClear" onclick="clearSearch()" aria-label="Clear search">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Search Button -->
+                <button type="button" class="btn-search-glow spotify-submit-btn" id="btnYtSearchSubmit" onclick="handleYoutubeSearch(event)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <span>Search</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Browse Genres & Moods Grid (Prompt Section 5) -->
+    <div class="browse-frequencies-section spotify-browse-section" id="ytBrowseSection" {% if initial_query %}style="display: none;"{% endif %}>
+        <div class="browse-section-header">
+            <h2 class="browse-section-heading spotify-section-heading">Browse Genres &amp; Moods</h2>
+            <span class="browse-section-sub">Tap any vibe for instant cloud stream recommendations</span>
+        </div>
+        <div class="frequencies-bento-grid spotify-category-grid">
+            <!-- Synthwave -->
+            <div class="vibe-card vibe-synthwave spotify-genre-card genre-synthwave" onclick="triggerGenreSearch('Synthwave Cyberpunk Mix')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Synthwave</span>
+                    <span class="vibe-tag">Neon Retro</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Lo-Fi Chill -->
+            <div class="vibe-card vibe-lofi spotify-genre-card genre-chill" onclick="triggerGenreSearch('Lo-Fi Chill Beats')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Lo-Fi Beats</span>
+                    <span class="vibe-tag">Study &amp; Focus</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
+                        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- EDM Apex -->
+            <div class="vibe-card vibe-edm spotify-genre-card genre-edm" onclick="triggerGenreSearch('EDM Festival Remix')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Cyber EDM</span>
+                    <span class="vibe-tag">High Energy</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Pop & Acoustic -->
+            <div class="vibe-card vibe-pop spotify-genre-card genre-pop" onclick="triggerGenreSearch('Acoustic Pop Hits')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Pop &amp; Acoustic</span>
+                    <span class="vibe-tag">Trending Melodies</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <circle cx="18" cy="16" r="3"></circle>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Rock & Alternative -->
+            <div class="vibe-card vibe-rock spotify-genre-card genre-rock" onclick="triggerGenreSearch('Modern Rock Anthems')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Rock &amp; Indie</span>
+                    <span class="vibe-tag">Raw Guitars</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Deep Ambient -->
+            <div class="vibe-card vibe-ambient spotify-genre-card genre-ambient" onclick="triggerGenreSearch('Deep Space Ambient Music')">
+                <div class="vibe-card-inner">
+                    <span class="vibe-title genre-card-title">Deep Space</span>
+                    <span class="vibe-tag">Atmospheric Drift</span>
+                </div>
+                <div class="vibe-card-art genre-card-art">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Stream / Search Status View -->
+    <div id="ytLoadingState" class="search-status-box spotify-status-box" style="display: none;">
+        <div class="status-orb-spinner spotify-orb-spinner">
+            <div class="spinner-ring"></div>
+            <div class="spinner-pulse"></div>
+        </div>
+        <h3 id="ytStatusTitle" class="status-title spotify-status-title">Searching Cloud Streams...</h3>
+        <p id="ytStatusSubtitle" class="status-subtitle spotify-status-sub">Querying YouTube audio stream &amp; synchronized lyrics</p>
+    </div>
+
+    <!-- Live Search Results (Songs, Artists, Albums) -->
+    <div id="ytResultsContainer" class="search-results-section spotify-results-view" style="display: none; margin-top: 32px;">
+        <div class="results-header-bar spotify-results-header">
+            <div>
+                <h2 id="ytResultsHeading" class="results-heading spotify-results-heading">Search Results</h2>
+                <span id="ytResultsCount" class="results-meta-count">Found 0 matching tracks</span>
+            </div>
+            <div class="results-actions">
+                <button type="button" class="btn btn-sm btn-secondary" onclick="playAllSearchResults()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                    <span>Play All</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="tracks-table-container spotify-tracks-container">
+            <table class="tracks-table spotify-table" id="ytResultsTable">
+                <thead>
+                    <tr>
+                        <th style="width: 44px; text-align: center;">#</th>
+                        <th>Title</th>
+                        <th>Channel / Artist</th>
+                        <th>Duration</th>
+                        <th style="width: 44px; text-align: center;"></th>
+                        <th style="width: 44px; text-align: center;"></th>
+                    </tr>
+                </thead>
+                <tbody id="ytResultsTableBody">
+                    <!-- Dynamic Stream Items Injected by JS -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Empty Results Fallback -->
+    <div id="ytEmptyState" class="search-empty-state spotify-empty-view" style="display: none;">
+        <div class="empty-icon-capsule">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                <line x1="8" y1="11" x2="14" y2="11"></line>
+            </svg>
+        </div>
+        <h3>No matches found</h3>
+        <p>Try searching with track title and artist name, or paste a direct YouTube audio URL.</p>
+    </div>
+</div>
+{% endblock %}

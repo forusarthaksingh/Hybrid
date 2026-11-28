@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Audio{% endblock %}
+
+{% block content %}
+<div class="page-container narrow" style="max-width: 720px; margin: 0 auto;">
+    <div style="margin-bottom: 24px;">
+        <div class="bento-pill-badge">
+            <span class="live-pulse-dot"></span>
+            <span>LOCAL IMPORT</span>
+        </div>
+        <h1 style="font-size: 2rem; font-weight: 800; letter-spacing: -0.02em;">Upload Audio Files</h1>
+        <p style="font-size: 0.92rem; color: var(--text-muted);">Upload local audio files. Metadata and album artwork will be extracted automatically.</p>
+    </div>
+
+    <!-- Upload Card -->
+    <div class="bento-card" style="padding: 32px;">
+        <form id="audioUploadForm" action="{{ url_for('music.upload') }}" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <!-- Drag and Drop Zone -->
+            <div class="drop-zone" id="dropZone" style="border: 2px dashed var(--glass-border-bright); border-radius: var(--radius-md); padding: 48px 24px; text-align: center; background: rgba(255, 255, 255, 0.02); transition: var(--trans-smooth); cursor: pointer;">
+                <div class="drop-zone-content">
+                    <div style="width: 56px; height: 56px; border-radius: var(--radius-sm); background: rgba(139, 92, 246, 0.2); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px auto; color: var(--purple-light);">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                    </div>
+                    <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 6px;">Drag &amp; drop audio files here</h3>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px;">or click below to browse your device</p>
+                    <label for="audioFileInput" class="btn btn-secondary">
+                        Browse Files
+                    </label>
+                    <input type="file" id="audioFileInput" name="audio_files" class="file-input-hidden" 
+                           accept=".mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.webm" multiple style="display: none;">
+                </div>
+            </div>
+
+            <!-- Supported formats & size pill -->
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 18px; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <span class="badge badge-default">MP3</span>
+                    <span class="badge badge-default">FLAC</span>
+                    <span class="badge badge-default">WAV</span>
+                    <span class="badge badge-default">M4A</span>
+                    <span class="badge badge-default">OGG</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.8rem; color: var(--text-muted);">Max: {{ max_size_mb }} MB</span>
+                    {% if current_user.has_unlimited %}
+                    <span class="badge badge-subscribed">Unlimited</span>
+                    {% else %}
+                    <span class="badge badge-free">Free 500 MB</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Selected Files List -->
+            <div class="selected-files-container" id="selectedFilesContainer" style="display: none; margin-top: 20px;">
+                <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 10px;">Ready to upload (<span id="selectedFilesCount">0</span>)</h4>
+                <ul class="selected-files-list" id="selectedFilesList" style="list-style: none; display: flex; flex-direction: column; gap: 6px;"></ul>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="upload-progress-wrapper" id="uploadProgressWrapper" style="display: none; margin-top: 20px;">
+                <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); margin-bottom: 6px;">
+                    <span id="uploadStatusText">Uploading files...</span>
+                    <span id="uploadPercentText">0%</span>
+                </div>
+                <div class="progress-bar-container" style="height: 8px;">
+                    <div class="progress-bar" id="uploadProgressBar" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <div style="margin-top: 24px;">
+                <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnStartUpload" disabled>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="17 8 12 3 7 8"></polyline>
+                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                    <span>Upload to Huma Library</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+{% endblock %}

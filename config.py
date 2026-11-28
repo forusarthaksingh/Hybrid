@@ -31,8 +31,8 @@ class Config:
 
     BASE_DIR: Path = BASE_DIR
     BUNDLE_DIR: Path = BUNDLE_DIR
-    APP_NAME: str = os.getenv("APP_NAME", "Hybrid")
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "hybrid-fallback-secret-key-change-in-production")
+    APP_NAME: str = os.getenv("APP_NAME", "Huma")
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "huma-fallback-secret-key-change-in-production")
     FLASK_ENV: str = os.getenv("FLASK_ENV", "production")
     DEBUG: bool = os.getenv("DEBUG", "False").lower() in ("true", "1", "yes")
 
@@ -57,6 +57,17 @@ class Config:
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "").strip()
     ADMIN_EMAIL: str = os.getenv("ADMIN_EMAIL", "").strip()
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "").strip()
+
+    # SSL / TLS HTTPS Configuration (mkcert local TLS certificate)
+    SSL_CERT_FILE: str = os.getenv("SSL_CERT", "huma.com.pem").strip()
+    SSL_KEY_FILE: str = os.getenv("SSL_KEY", "huma.com-key.pem").strip()
+    SSL_CERT_PATH: Path = BASE_DIR / SSL_CERT_FILE
+    SSL_KEY_PATH: Path = BASE_DIR / SSL_KEY_FILE
+    SSL_ENABLED: bool = bool(
+        os.getenv("SSL_ENABLED", "True").lower() in ("true", "1", "yes")
+        and SSL_CERT_PATH.exists()
+        and SSL_KEY_PATH.exists()
+    )
 
     # Session and Cookie Security
     SESSION_COOKIE_HTTPONLY: bool = True
@@ -105,8 +116,18 @@ class Config:
     NGROK_AUTHTOKEN: str = os.getenv("NGROK_AUTHTOKEN", "").strip()
     NGROK_DOMAIN: str = os.getenv("NGROK_DOMAIN", "pheasant-unique-blowfish.ngrok-free.app").strip()
 
+    # Free App Mode (100% Free - Unlimited cloud music & storage)
+    FREE_APP_MODE: bool = os.getenv("FREE_APP_MODE", "True").lower() in ("true", "1", "yes")
+
     # Application public URL prefix (fallback when request context unavailable)
     SERVER_NAME_BASE: str = os.getenv("SERVER_NAME_BASE", "http://localhost").rstrip("/")
+
+    # Dlix Bot Protection & Proof-of-Work Verification (Disabled per user request)
+    DLIX_ENABLED: bool = os.getenv("DLIX_ENABLED", "False").lower() in ("true", "1", "yes")
+    DLIX_SITE_KEY: str = os.getenv("DLIX_SITE_KEY", "your-dlix-site-key-here").strip()
+    DLIX_SECRET_KEY: str = os.getenv("DLIX_SECRET_KEY", "your-dlix-secret-key-here").strip()
+    DLIX_JS_URL: str = os.getenv("DLIX_JS_URL", "/dlix.js").strip()
+    DLIX_VERIFY_URL: str = os.getenv("DLIX_VERIFY_URL", "http://localhost:8000/api/v1/siteverify").strip()
 
 
 class TestConfig(Config):
@@ -117,3 +138,4 @@ class TestConfig(Config):
     SESSION_COOKIE_SECURE: bool = False
     WTF_CSRF_ENABLED: bool = False
     MAIL_SUPPRESS_SEND: bool = True
+    DLIX_ENABLED: bool = False

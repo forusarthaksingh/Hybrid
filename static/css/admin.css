@@ -18,12 +18,78 @@
     margin-bottom: 12px;
 }
 
+/* Admin Tab Navigation Bar */
+.admin-tabs-nav {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 28px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--glass-border);
+}
+
+.admin-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: var(--trans-smooth);
+}
+
+.admin-tab-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+.admin-tab-btn.active {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(59, 130, 246, 0.25));
+    border-color: var(--purple-light);
+    color: #ffffff;
+    box-shadow: 0 4px 16px rgba(139, 92, 246, 0.2);
+}
+
+.admin-tab-content {
+    display: none;
+    animation: fadeInTab 0.25s ease-out forwards;
+}
+
+.admin-tab-content.active {
+    display: block;
+}
+
+@keyframes fadeInTab {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 /* 4-Column Metrics Grid */
 .admin-metrics-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 20px;
     margin-bottom: 32px;
+}
+
+@media (max-width: 1024px) {
+    .admin-metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .admin-metrics-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .metric-card {
@@ -99,27 +165,308 @@
     font-weight: 500;
 }
 
-/* User Management Table Elements */
-.admin-users-table th {
-    white-space: nowrap;
+/* ==========================================================================
+   SYSTEM COMMANDS TERMINAL (SPATIAL GLASS MONOSPACE CONSOLE)
+   ========================================================================== */
+
+.terminal-container {
+    background: rgba(10, 15, 29, 0.88);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: var(--radius-md);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    margin-bottom: 28px;
 }
 
-.user-cell-meta {
+.terminal-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    background: rgba(15, 23, 42, 0.95);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.terminal-window-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.terminal-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.terminal-dot-red { background: #ef4444; }
+.terminal-dot-yellow { background: #f59e0b; }
+.terminal-dot-green { background: #10b981; }
+
+.terminal-title {
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: 0.04em;
+}
+
+.terminal-actions-quick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.terminal-quick-chip {
+    padding: 4px 10px;
+    border-radius: var(--radius-xs);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #cbd5e1;
+    font-family: monospace;
+    font-size: 0.76rem;
+    cursor: pointer;
+    transition: var(--trans-smooth);
+}
+
+.terminal-quick-chip:hover {
+    background: rgba(139, 92, 246, 0.25);
+    border-color: var(--purple-light);
+    color: #ffffff;
+}
+
+.terminal-output {
+    min-height: 280px;
+    max-height: 480px;
+    overflow-y: auto;
+    padding: 20px;
+    font-family: 'Consolas', 'Fira Code', 'Monaco', monospace;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: #e2e8f0;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.terminal-prompt-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 18px;
+    background: rgba(15, 23, 42, 0.98);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 12px;
+}
+
+.terminal-prompt-label {
+    font-family: monospace;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--aurora-mint, #34d399);
+    white-space: nowrap;
+    user-select: none;
+}
+
+.terminal-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: 'Consolas', 'Fira Code', 'Monaco', monospace;
+    font-size: 0.92rem;
+    color: #ffffff;
+}
+
+.terminal-run-btn {
+    padding: 6px 14px;
+    border-radius: var(--radius-xs);
+    background: var(--purple-light, #8b5cf6);
+    color: #ffffff;
+    font-weight: 600;
+    border: none;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: var(--trans-smooth);
+}
+
+.terminal-run-btn:hover {
+    background: #7c3aed;
+}
+
+/* ==========================================================================
+   LIVE STREAM MONITORING CARDS
+   ========================================================================== */
+
+.streams-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 18px;
+    margin-bottom: 28px;
+}
+
+.stream-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 18px;
     display: flex;
     flex-direction: column;
+    gap: 12px;
+    position: relative;
+    box-shadow: var(--spatial-shadow-sm);
+    transition: var(--trans-smooth);
 }
 
-.user-cell-name {
-    font-weight: 700;
-    color: var(--text-primary);
+.stream-card:hover {
+    border-color: rgba(52, 211, 153, 0.4);
+    box-shadow: 0 8px 24px rgba(52, 211, 153, 0.15);
 }
 
-.user-cell-email {
-    font-size: 0.78rem;
-    color: var(--text-muted);
+.stream-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 }
 
-/* Status Badges */
+.stream-live-pulse {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--aurora-mint);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.stream-pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: livePulse 1.5s infinite;
+}
+
+@keyframes livePulse {
+    0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+    70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+.stream-progress-track {
+    width: 100%;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.stream-progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--aurora-mint), var(--aurora-cyan));
+    border-radius: 3px;
+    transition: width 0.3s ease;
+}
+
+/* ==========================================================================
+   FEATURE FLAGS & SWITCHES
+   ========================================================================== */
+
+.feature-flags-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+.flag-card {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.switch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(255, 255, 255, 0.15);
+    transition: .3s;
+    border-radius: 34px;
+}
+
+.slider:before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .3s;
+    border-radius: 50%;
+}
+
+input:checked + .slider {
+    background-color: var(--aurora-mint, #34d399);
+}
+
+input:checked + .slider:before {
+    transform: translateX(22px);
+}
+
+/* ==========================================================================
+   BACKUP MANAGER CARD
+   ========================================================================== */
+
+.backup-panel {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 24px;
+    margin-bottom: 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+}
+
+.backup-details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.backup-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* Tables and Badges */
 .badge {
     display: inline-flex;
     align-items: center;
@@ -170,8 +517,27 @@
 .user-action-buttons {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
+}
+
+.btn-icon-sm {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-xs);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--glass-border);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: var(--trans-smooth);
+}
+
+.btn-icon-sm:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.3);
 }
 
 .admin-plan-select-wrap {
@@ -191,10 +557,39 @@
 }
 
 .admin-plan-dropdown:focus {
-    border-color: var(--aurora-green);
+    border-color: var(--aurora-mint);
 }
 
 .admin-plan-dropdown option {
-    background: var(--indigo-cosmic);
+    background: #0f172a;
     color: #ffffff;
+}
+
+.form-group-admin {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+
+.form-group-admin label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #cbd5e1;
+}
+
+.form-input-admin {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    color: #ffffff;
+    font-size: 0.9rem;
+    outline: none;
+    transition: var(--trans-smooth);
+}
+
+.form-input-admin:focus {
+    border-color: var(--purple-light);
+    background: rgba(255, 255, 255, 0.09);
 }

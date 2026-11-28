@@ -11,8 +11,11 @@ class HybridPlayer {
         this.currentTrack = null;
         this.queue = [];
         this.originalQueue = [];
+        this.userQueue = []; // Spotify Priority Queue: temporary list sitting on top of current playlist
+        this.isPlayingFromUserQueue = false;
         this.currentIndex = -1;
         this.isPlaying = false;
+        this.isBuffering = false;
         this.isShuffle = false;
         this.isRepeat = false;
         this.previousVolume = 0.8;
@@ -28,6 +31,23 @@ class HybridPlayer {
         this.restoreState();
     }
 
+    unlockAudio() {
+        if (!this.audio) return;
+        // Prime audio element during user gesture so browsers allow playback after async operations
+        try {
+            if (this.audio.paused && !this.audio.src) {
+                this.audio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                const p = this.audio.play();
+                if (p !== undefined) {
+                    p.then(() => {
+                        this.audio.pause();
+                        this.audio.currentTime = 0;
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+    }
+
     initDOMElements() {
         // Player UI elements
         this.playerBar = document.getElementById('musicPlayerBar');
@@ -39,8 +59,11 @@ class HybridPlayer {
         this.btnPlayPause = document.getElementById('btnPlayPause');
         this.playIcon = document.getElementById('playIcon');
         this.pauseIcon = document.getElementById('pauseIcon');
+        this.bufferingSpinner = document.getElementById('bufferingSpinner');
         this.btnPrev = document.getElementById('btnPrev');
         this.btnNext = document.getElementById('btnNext');
+        this.btnSeekBack10 = document.getElementById('btnSeekBack10');
+        this.btnSeekForward10 = document.getElementById('btnSeekForward10');
         this.btnShuffle = document.getElementById('btnShuffle');
         this.btnRepeat = document.getElementById('btnRepeat');
 
@@ -71,22 +94,56 @@ class HybridPlayer {
         this.lyricsSongArtist = document.getElementById('lyricsSongArtist');
         this.lyricsScrollStage = document.getElementById('lyricsScrollStage');
         this.lyricsLinesContainer = document.getElementById('lyricsLinesContainer');
+
+        // Buffering indicator (separate badge hidden in favor of inline button spinner)
+        this.bufferingBadge = document.getElementById('playerBufferingBadge');
     }
 
     attachEventListeners() {
         // Audio element events
         this.audio.addEventListener('timeupdate', () => this.onTimeUpdate());
-        this.audio.addEventListener('seeked', () => this.syncLyricsToTime(this.audio.currentTime || 0, true));
+        this.audio.addEventListener('seeked', () => {
+            this.setBuffering(false);
+            this.syncLyricsToTime(this.audio.currentTime || 0, true);
+        });
         this.audio.addEventListener('loadedmetadata', () => this.onLoadedMetadata());
         this.audio.addEventListener('ended', () => this.onTrackEnded());
-        this.audio.addEventListener('play', () => this.setPlayState(true));
-        this.audio.addEventListener('pause', () => this.setPlayState(false));
-        this.audio.addEventListener('error', (e) => this.onAudioError(e));
+        this.audio.addEventListener('play', () => {
+            this.setPlayState(true);
+            this.sendHeartbeat();
+        });
+        this.audio.addEventListener('pause', () => {
+            this.setPlayState(false);
+            this.setBuffering(false);
+        });
+        this.audio.addEventListener('error', (e) => {
+            this.setBuffering(false);
+            this.onAudioError(e);
+        });
+
+        // Buffering listeners: display spinner inside play/pause button
+        this.audio.addEventListener('waiting', () => this.setBuffering(true));
+        this.audio.addEventListener('seeking', () => this.setBuffering(true));
+        this.audio.addEventListener('playing', () => this.setBuffering(false));
+        this.audio.addEventListener('canplay', () => this.setBuffering(false));
+        this.audio.addEventListener('canplaythrough', () => this.setBuffering(false));
+
+        // Telemetry Heartbeat (for Live Stream Monitoring)
+        this.lastHeartbeatTime = 0;
+        this.audio.addEventListener('timeupdate', () => {
+            const now = Date.now();
+            if (now - this.lastHeartbeatTime > 10000 && this.currentTrack && !this.audio.paused) {
+                this.lastHeartbeatTime = now;
+                this.sendHeartbeat();
+            }
+        });
 
         // Player Controls
         if (this.btnPlayPause) this.btnPlayPause.addEventListener('click', () => this.togglePlayPause());
         if (this.btnNext) this.btnNext.addEventListener('click', () => this.playNext());
         if (this.btnPrev) this.btnPrev.addEventListener('click', () => this.playPrevious());
+        if (this.btnSeekBack10) this.btnSeekBack10.addEventListener('click', () => this.seekRelative(-10));
+        if (this.btnSeekForward10) this.btnSeekForward10.addEventListener('click', () => this.seekRelative(10));
 
         if (this.btnShuffle) {
             this.btnShuffle.addEventListener('click', () => this.toggleShuffle());
@@ -155,6 +212,13 @@ class HybridPlayer {
 
         if (this.btnCloseLyrics && this.lyricsPanel) {
             this.btnCloseLyrics.addEventListener('click', () => {
+                this.closeLyricsPanel();
+            });
+        }
+
+        const backdrop = document.getElementById('lyricsPanelBackdrop');
+        if (backdrop) {
+            backdrop.addEventListener('click', () => {
                 this.closeLyricsPanel();
             });
         }
@@ -367,8 +431,10 @@ class HybridPlayer {
         this.updateQueueUI();
     }
 
-    playTrack(track, queueList = null) {
+    playTrack(track, queueList = null, fromUserQueue = false) {
         if (!track || !track.audioUrl) return;
+
+        this.isPlayingFromUserQueue = !!fromUserQueue;
 
         if (queueList && Array.isArray(queueList)) {
             this.originalQueue = [...queueList];
@@ -394,7 +460,7 @@ class HybridPlayer {
                     this.currentIndex = 0;
                 }
             }
-        } else {
+        } else if (!fromUserQueue) {
             // Track transition within current queue (playNext, playPrevious, or queue drawer click)
             if (this.currentIndex >= 0 && this.currentIndex < this.queue.length && this.queue[this.currentIndex].id === track.id) {
                 // Already pointing to correct track index
@@ -413,29 +479,50 @@ class HybridPlayer {
         }
 
         this.currentTrack = track;
-        this.updatePlayerUI(track);
-        this.updateQueueUI();
-        this.loadLyricsForTrack(track);
+        try { this.updatePlayerUI(track); } catch (e) { console.debug('Player UI update:', e); }
+        try { this.updateQueueUI(); } catch (e) { console.debug('Queue UI update:', e); }
+        try { this.loadLyricsForTrack(track); } catch (e) { console.debug('Lyrics update:', e); }
 
+        this.setBuffering(true);
         this.audio.src = track.audioUrl;
-        this.audio.play().then(() => {
-            this.setPlayState(true);
-            const sId = track.songId || (typeof track.id === 'number' ? track.id : (typeof track.id === 'string' && track.id.startsWith('song_') ? parseInt(track.id.replace('song_', ''), 10) : null));
-            if (sId && typeof fetchWithCsrf === 'function') {
-                fetchWithCsrf('/api/history/record', { method: 'POST', body: { song_id: sId } }).catch(() => {});
-            }
-        }).catch(err => {
-            console.warn('Playback initiation error (autoplay restriction):', err);
-            this.setPlayState(false);
-        });
+        const playPromise = this.audio.play();
+        if (playPromise !== undefined) {
+            playPromise.then(() => {
+                this.setBuffering(false);
+                this.setPlayState(true);
+                const sId = track.songId || (typeof track.id === 'number' ? track.id : (typeof track.id === 'string' && track.id.startsWith('song_') ? parseInt(track.id.replace('song_', ''), 10) : null));
+                if (sId && typeof fetchWithCsrf === 'function') {
+                    fetchWithCsrf('/api/history/record', { method: 'POST', body: { song_id: sId } }).catch(() => {});
+                }
+            }).catch(err => {
+                console.warn('Playback initiation error (autoplay restriction):', err);
+                this.setBuffering(false);
+                this.setPlayState(false);
+            });
+        }
 
         this.saveState();
     }
 
     togglePlayPause() {
         if (!this.currentTrack) {
-            if (this.queue.length > 0) {
+            if (this.userQueue && this.userQueue.length > 0) {
+                const nextTrack = this.userQueue.shift();
+                this.playTrack(nextTrack, null, true);
+                return;
+            }
+            if (this.queue && this.queue.length > 0) {
                 this.playTrack(this.queue[0]);
+                return;
+            }
+            // Auto-play the first available song from the current page view
+            const firstRow = document.querySelector('.track-row[data-audio-url]');
+            if (firstRow && typeof playSongFromElement === 'function') {
+                playSongFromElement(firstRow);
+                return;
+            }
+            if (typeof showToast === 'function') {
+                showToast('Select a track to start playback.', 'info');
             }
             return;
         }
@@ -448,13 +535,22 @@ class HybridPlayer {
     }
 
     playNext() {
-        if (this.queue.length === 0) return;
-
         if (this.isRepeat && this.currentTrack) {
             this.audio.currentTime = 0;
             this.audio.play().catch(console.error);
             return;
         }
+
+        // Spotify priority queue: temporary tracks play right after current finishes
+        if (this.userQueue && this.userQueue.length > 0) {
+            const nextTrack = this.userQueue.shift();
+            this.playTrack(nextTrack, null, true);
+            return;
+        }
+
+        this.isPlayingFromUserQueue = false;
+
+        if (this.queue.length === 0) return;
 
         if (this.isShuffle) {
             if (this.currentIndex >= this.queue.length - 1) {
@@ -498,14 +594,75 @@ class HybridPlayer {
         }
     }
 
+    seekRelative(seconds) {
+        if (!this.audio || !this.currentTrack) return;
+        const duration = this.audio.duration || 0;
+        const current = this.audio.currentTime || 0;
+        const target = Math.max(0, Math.min(duration, current + seconds));
+        this.audio.currentTime = target;
+        this.onTimeUpdate();
+        const dir = seconds > 0 ? `+${seconds}s` : `${seconds}s`;
+        showToast(`Seek ${dir}`, 'info', 800);
+    }
+
+    setBuffering(buffering) {
+        this.isBuffering = !!buffering;
+        if (this.bufferingBadge) {
+            this.bufferingBadge.style.display = 'none';
+        }
+        if (this.bufferingSpinner && this.playIcon && this.pauseIcon) {
+            if (this.isBuffering && this.currentTrack) {
+                this.bufferingSpinner.style.display = 'block';
+                this.playIcon.style.display = 'none';
+                this.pauseIcon.style.display = 'none';
+            } else {
+                this.bufferingSpinner.style.display = 'none';
+                if (this.isPlaying) {
+                    this.pauseIcon.style.display = 'block';
+                    this.playIcon.style.display = 'none';
+                } else {
+                    this.playIcon.style.display = 'block';
+                    this.pauseIcon.style.display = 'none';
+                }
+            }
+        }
+    }
+
     addToQueue(track) {
         if (!track || !track.audioUrl) return;
-        this.queue.push(track);
-        if (this.originalQueue && !this.originalQueue.some(t => t.id === track.id)) {
-            this.originalQueue.push(track);
+        this.userQueue.push(track);
+        if (!this.currentTrack) {
+            const first = this.userQueue.shift();
+            this.playTrack(first, null, true);
+        } else {
+            this.updateQueueUI();
+            this.saveState();
         }
+    }
+
+    clearUserQueue() {
+        this.userQueue = [];
         this.updateQueueUI();
         this.saveState();
+        showToast('Playback queue cleared.', 'info');
+    }
+
+    removeFromUserQueue(index) {
+        if (index < 0 || index >= this.userQueue.length) return;
+        const removed = this.userQueue.splice(index, 1)[0];
+        this.updateQueueUI();
+        this.saveState();
+        if (removed) {
+            showToast(`Removed "${removed.title}" from queue.`, 'info', 1500);
+        }
+    }
+
+    playFromUserQueue(index) {
+        if (index < 0 || index >= this.userQueue.length) return;
+        const track = this.userQueue.splice(index, 1)[0];
+        if (track) {
+            this.playTrack(track, null, true);
+        }
     }
 
     setVolume(val) {
@@ -575,6 +732,25 @@ class HybridPlayer {
         }
     }
 
+    sendHeartbeat() {
+        if (!this.currentTrack || !this.audio) return;
+        const start = performance.now();
+        if (typeof fetchWithCsrf === 'function') {
+            fetchWithCsrf('/api/player/heartbeat', {
+                method: 'POST',
+                body: {
+                    song_id: this.currentTrack.id || 0,
+                    title: this.currentTrack.title || 'Untitled',
+                    artist: this.currentTrack.artist || 'Unknown Artist',
+                    current_time: this.audio.currentTime || 0,
+                    duration: this.audio.duration || 0,
+                    queue_length: this.queue ? this.queue.length : 0,
+                    latency_ms: Math.round(performance.now() - start)
+                }
+            }).catch(() => {});
+        }
+    }
+
     onLoadedMetadata() {
         if (this.durationLabel && this.audio.duration) {
             this.durationLabel.textContent = this.formatTime(this.audio.duration);
@@ -608,9 +784,14 @@ class HybridPlayer {
 
     setPlayState(playing) {
         this.isPlaying = playing;
-        if (this.playIcon && this.pauseIcon) {
-            this.playIcon.style.display = playing ? 'none' : 'block';
-            this.pauseIcon.style.display = playing ? 'block' : 'none';
+        if (!this.isBuffering) {
+            if (this.playIcon && this.pauseIcon) {
+                this.playIcon.style.display = playing ? 'none' : 'block';
+                this.pauseIcon.style.display = playing ? 'block' : 'none';
+            }
+            if (this.bufferingSpinner) {
+                this.bufferingSpinner.style.display = 'none';
+            }
         }
         if ('mediaSession' in navigator) {
             navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
@@ -618,8 +799,14 @@ class HybridPlayer {
     }
 
     updatePlayerUI(track) {
-        if (this.titleEl) this.titleEl.textContent = track.title || 'Untitled Track';
-        if (this.artistEl) this.artistEl.textContent = track.artist || 'Unknown Artist';
+        if (this.titleEl) {
+            this.titleEl.textContent = track.title || 'Untitled Track';
+            this.titleEl.setAttribute('title', track.title || 'Untitled Track');
+        }
+        if (this.artistEl) {
+            this.artistEl.textContent = track.artist || 'Unknown Artist';
+            this.artistEl.setAttribute('title', track.artist || 'Unknown Artist');
+        }
         if (this.artworkEl) {
             this.artworkEl.src = track.coverUrl || '/static/images/default-cover.svg';
         }
@@ -635,47 +822,258 @@ class HybridPlayer {
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: track.title || 'Untitled Track',
                 artist: track.artist || 'Unknown Artist',
-                album: track.album || 'Hybrid Music',
+                album: track.album || 'Huma Music',
                 artwork: artwork
             });
         }
     }
 
     updateQueueUI() {
-        if (this.queueBadge) this.queueBadge.textContent = this.queue.length;
+        const totalUserQueued = this.userQueue ? this.userQueue.length : 0;
+        if (this.queueBadge) {
+            this.queueBadge.textContent = totalUserQueued > 0 ? totalUserQueued : (this.queue ? this.queue.length : 0);
+            if (totalUserQueued > 0) {
+                this.queueBadge.style.background = 'linear-gradient(135deg, #7c3aed, #3b82f6)';
+                this.queueBadge.style.color = '#ffffff';
+                this.queueBadge.style.boxShadow = '0 0 10px rgba(124, 58, 237, 0.6)';
+            } else {
+                this.queueBadge.style.background = '';
+                this.queueBadge.style.color = '';
+                this.queueBadge.style.boxShadow = '';
+            }
+        }
         if (!this.queueItemsList) return;
 
-        if (this.queue.length === 0) {
+        if (!this.currentTrack && totalUserQueued === 0 && (!this.queue || this.queue.length === 0)) {
             this.queueItemsList.innerHTML = '<div class="empty-queue-msg">Queue is currently empty.</div>';
             return;
         }
 
         this.queueItemsList.innerHTML = '';
-        this.queue.forEach((item, idx) => {
-            const isCurrent = idx === this.currentIndex;
-            const el = document.createElement('div');
-            el.className = `queue-item ${isCurrent ? 'playing' : ''}`;
-            el.innerHTML = `
-                <img src="${item.coverUrl || '/static/images/default-cover.svg'}" class="queue-item-thumb" alt="">
-                <div class="queue-item-info">
-                    <span class="queue-item-title">${item.title}</span>
-                    <span class="queue-item-artist">${item.artist}</span>
+
+        const escapeStr = (str) => {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        };
+
+        // Section 1: Now Playing
+        if (this.currentTrack) {
+            const nowSec = document.createElement('div');
+            nowSec.className = 'queue-section';
+            nowSec.innerHTML = `
+                <div class="queue-section-header">
+                    <span>Now Playing</span>
+                    ${this.isPlayingFromUserQueue ? '<span style="color:var(--blue-cyan); font-size:0.68rem; font-weight:700;">FROM QUEUE</span>' : ''}
                 </div>
-                <button class="queue-item-remove" title="Remove from queue">&times;</button>
+                <div class="queue-item playing">
+                    <img src="${this.currentTrack.coverUrl || '/static/images/default-cover.svg'}" class="queue-item-thumb" alt="" onerror="this.src='/static/images/default-cover.svg'">
+                    <div class="queue-item-info">
+                        <span class="queue-item-title" title="${escapeStr(this.currentTrack.title || '')}">${escapeStr(this.currentTrack.title || 'Untitled')}</span>
+                        <span class="queue-item-artist" title="${escapeStr(this.currentTrack.artist || '')}">${escapeStr(this.currentTrack.artist || 'Unknown Artist')}</span>
+                    </div>
+                </div>
             `;
+            this.queueItemsList.appendChild(nowSec);
+        }
 
-            el.querySelector('.queue-item-info').onclick = () => {
-                this.currentIndex = idx;
-                this.playTrack(this.queue[idx]);
-            };
-
-            el.querySelector('.queue-item-remove').onclick = (e) => {
+        // Section 2: Next in Queue (Spotify User Priority Queue)
+        if (totalUserQueued > 0) {
+            const userSec = document.createElement('div');
+            userSec.className = 'queue-section';
+            
+            const header = document.createElement('div');
+            header.className = 'queue-section-header';
+            header.innerHTML = `
+                <span>Next in Queue (${totalUserQueued})</span>
+                <button type="button" class="btn-queue-clear" id="btnClearUserQueue">Clear Queue</button>
+            `;
+            header.querySelector('#btnClearUserQueue').onclick = (e) => {
                 e.stopPropagation();
-                this.removeFromQueue(idx);
+                this.clearUserQueue();
             };
+            userSec.appendChild(header);
 
-            this.queueItemsList.appendChild(el);
+            this.userQueue.forEach((item, idx) => {
+                const el = document.createElement('div');
+                el.className = 'queue-item';
+                el.setAttribute('data-queue-idx', String(idx));
+                el.innerHTML = `
+                    <span class="queue-item-handle" title="Drag to reorder" style="cursor: grab; margin-right: 4px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line></svg>
+                    </span>
+                    <img src="${item.coverUrl || '/static/images/default-cover.svg'}" class="queue-item-thumb" alt="" onerror="this.src='/static/images/default-cover.svg'">
+                    <div class="queue-item-info">
+                        <span class="queue-item-title" title="${escapeStr(item.title || '')}">${escapeStr(item.title || 'Untitled')}</span>
+                        <span class="queue-item-artist" title="${escapeStr(item.artist || '')}">${escapeStr(item.artist || 'Unknown Artist')}</span>
+                    </div>
+                    <button type="button" class="queue-item-remove" title="Remove from queue" aria-label="Remove from queue">&times;</button>
+                `;
+
+                el.querySelector('.queue-item-info').onclick = () => {
+                    this.playFromUserQueue(idx);
+                };
+
+                el.querySelector('.queue-item-remove').onclick = (e) => {
+                    e.stopPropagation();
+                    this.removeFromUserQueue(idx);
+                };
+
+                userSec.appendChild(el);
+            });
+
+            this.setupQueueDragAndDrop(userSec, true);
+            this.queueItemsList.appendChild(userSec);
+        }
+
+        // Section 3: Next From Playlist / Current Context
+        if (this.queue && this.queue.length > 0) {
+            const upcoming = [];
+            const startIdx = (this.currentIndex >= 0) ? this.currentIndex + 1 : 0;
+            for (let i = startIdx; i < this.queue.length; i++) {
+                upcoming.push({ track: this.queue[i], idx: i });
+            }
+            if (upcoming.length < 5 && this.queue.length > 1) {
+                for (let i = 0; i < Math.min(startIdx, 5 - upcoming.length); i++) {
+                    upcoming.push({ track: this.queue[i], idx: i });
+                }
+            }
+
+            if (upcoming.length > 0) {
+                const playlistSec = document.createElement('div');
+                playlistSec.className = 'queue-section';
+                playlistSec.innerHTML = `
+                    <div class="queue-section-header">
+                        <span>Next From: Current Context</span>
+                    </div>
+                `;
+
+                upcoming.slice(0, 15).forEach(({ track: item, idx }) => {
+                    const el = document.createElement('div');
+                    el.className = 'queue-item';
+                    el.setAttribute('data-queue-idx', String(idx));
+                    el.innerHTML = `
+                        <span class="queue-item-handle" title="Drag to reorder" style="cursor: grab; margin-right: 4px;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line></svg>
+                        </span>
+                        <img src="${item.coverUrl || '/static/images/default-cover.svg'}" class="queue-item-thumb" alt="" onerror="this.src='/static/images/default-cover.svg'">
+                        <div class="queue-item-info">
+                            <span class="queue-item-title" title="${escapeStr(item.title || '')}">${escapeStr(item.title || 'Untitled')}</span>
+                            <span class="queue-item-artist" title="${escapeStr(item.artist || '')}">${escapeStr(item.artist || 'Unknown Artist')}</span>
+                        </div>
+                        <button type="button" class="queue-item-remove" title="Remove from queue" aria-label="Remove from queue">&times;</button>
+                    `;
+
+                    el.querySelector('.queue-item-info').onclick = () => {
+                        this.currentIndex = idx;
+                        this.playTrack(this.queue[idx]);
+                    };
+
+                    el.querySelector('.queue-item-remove').onclick = (e) => {
+                        e.stopPropagation();
+                        this.removeFromQueue(idx);
+                    };
+
+                    playlistSec.appendChild(el);
+                });
+
+                this.setupQueueDragAndDrop(playlistSec, false);
+                this.queueItemsList.appendChild(playlistSec);
+            }
+        }
+    }
+
+    setupQueueDragAndDrop(container, isUserQueue) {
+        let draggedEl = null;
+
+        const items = container.querySelectorAll('.queue-item[data-queue-idx]');
+        items.forEach(item => {
+            const handle = item.querySelector('.queue-item-handle');
+            if (handle) {
+                handle.addEventListener('mousedown', () => {
+                    item.setAttribute('draggable', 'true');
+                });
+                handle.addEventListener('mouseup', () => {
+                    item.setAttribute('draggable', 'false');
+                });
+                handle.addEventListener('mouseleave', () => {
+                    if (!draggedEl) item.setAttribute('draggable', 'false');
+                });
+            }
+
+            item.addEventListener('dragstart', (e) => {
+                draggedEl = item;
+                item.classList.add('dragging');
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', item.getAttribute('data-queue-idx') || '');
+            });
+
+            item.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                if (!draggedEl || draggedEl === item) return;
+                e.dataTransfer.dropEffect = 'move';
+
+                const rect = item.getBoundingClientRect();
+                const midpoint = rect.top + rect.height / 2;
+                const isAfter = e.clientY > midpoint;
+
+                if (isAfter) {
+                    item.classList.remove('drag-over-top');
+                    item.classList.add('drag-over-bottom');
+                    if (item.nextElementSibling !== draggedEl) {
+                        container.insertBefore(draggedEl, item.nextElementSibling);
+                    }
+                } else {
+                    item.classList.remove('drag-over-bottom');
+                    item.classList.add('drag-over-top');
+                    if (item !== draggedEl.nextElementSibling) {
+                        container.insertBefore(draggedEl, item);
+                    }
+                }
+            });
+
+            item.addEventListener('dragleave', () => {
+                item.classList.remove('drag-over-top', 'drag-over-bottom');
+            });
+
+            item.addEventListener('dragend', () => {
+                if (!draggedEl) return;
+                draggedEl.classList.remove('dragging');
+                draggedEl.setAttribute('draggable', 'false');
+                container.querySelectorAll('.queue-item').forEach(i => i.classList.remove('drag-over-top', 'drag-over-bottom'));
+
+                // Reconstruct array order from DOM
+                const allItems = Array.from(container.querySelectorAll('.queue-item[data-queue-idx]'));
+                const newIndices = allItems.map(i => parseInt(i.getAttribute('data-queue-idx'), 10)).filter(n => !isNaN(n));
+
+                if (newIndices.length > 0) {
+                    if (isUserQueue) {
+                        const reordered = newIndices.map(i => this.userQueue[i]);
+                        this.userQueue = reordered;
+                    } else {
+                        // For context queue
+                        const oldTracks = newIndices.map(i => this.queue[i]);
+                        const sortedIndices = [...newIndices].sort((a, b) => a - b);
+                        sortedIndices.forEach((pos, idx) => {
+                            this.queue[pos] = oldTracks[idx];
+                        });
+                        if (this.currentTrack) {
+                            this.currentIndex = this.queue.findIndex(t => t.id === this.currentTrack.id);
+                        }
+                    }
+
+                    this.saveState();
+                    this.updateQueueUI();
+                }
+
+                draggedEl = null;
+            });
         });
+    }
     }
 
     removeFromQueue(index) {
@@ -718,6 +1116,7 @@ class HybridPlayer {
                 currentTrack: this.currentTrack,
                 queue: this.queue,
                 originalQueue: this.originalQueue,
+                userQueue: this.userQueue,
                 currentIndex: this.currentIndex,
                 isShuffle: this.isShuffle,
                 isRepeat: this.isRepeat,
@@ -737,6 +1136,7 @@ class HybridPlayer {
             if (state && state.currentTrack) {
                 this.queue = state.queue || [];
                 this.originalQueue = state.originalQueue || [...this.queue];
+                this.userQueue = state.userQueue || [];
                 this.currentIndex = state.currentIndex || 0;
                 this.currentTrack = state.currentTrack;
                 this.isShuffle = !!state.isShuffle;
@@ -851,7 +1251,8 @@ class HybridPlayer {
 
     openLyricsPanel() {
         if (!this.lyricsPanel) return;
-        this.lyricsPanel.classList.add('open');
+        this.lyricsPanel.classList.add('open', 'show', 'active');
+        this.lyricsPanel.style.display = 'flex';
         this.lyricsPanel.setAttribute('aria-hidden', 'false');
         if (this.btnLyricsToggle) {
             this.btnLyricsToggle.classList.add('active');
@@ -864,7 +1265,8 @@ class HybridPlayer {
 
     closeLyricsPanel() {
         if (!this.lyricsPanel) return;
-        this.lyricsPanel.classList.remove('open');
+        this.lyricsPanel.classList.remove('open', 'show', 'active');
+        this.lyricsPanel.style.display = 'none';
         this.lyricsPanel.setAttribute('aria-hidden', 'true');
         if (this.btnLyricsToggle) {
             this.btnLyricsToggle.classList.remove('active');
@@ -1009,15 +1411,12 @@ class HybridPlayer {
         this.lyricsLinesContainer.innerHTML = this.currentLyrics.map((item, idx) => {
             const timeSec = parseFloat(item.time) || 0;
             return `
-                <div class="lyric-line" data-index="${idx}" data-time="${timeSec}">
-                    <span class="lyric-line-text">${this.escapeLyricsHtml(item.text)}</span>
-                    <span class="lyric-line-time">${this.formatTime(timeSec)}</span>
-                </div>
+                <div class="lyrics-line lyric-line" data-index="${idx}" data-time="${timeSec}">${this.escapeLyricsHtml(item.text)}</div>
             `;
         }).join('');
 
         // Allow clicking any lyric line to seek the song directly to that timestamp
-        const lineEls = this.lyricsLinesContainer.querySelectorAll('.lyric-line');
+        const lineEls = this.lyricsLinesContainer.querySelectorAll('.lyrics-line, .lyric-line');
         lineEls.forEach(el => {
             el.addEventListener('click', () => {
                 const seekTime = parseFloat(el.getAttribute('data-time'));
@@ -1054,7 +1453,7 @@ class HybridPlayer {
         }
 
         this.activeLyricIndex = newActiveIdx;
-        const lineEls = this.lyricsLinesContainer.querySelectorAll('.lyric-line');
+        const lineEls = this.lyricsLinesContainer.querySelectorAll('.lyrics-line, .lyric-line');
         let activeEl = null;
 
         lineEls.forEach((el, idx) => {
@@ -1083,13 +1482,16 @@ class HybridPlayer {
 
 // Global player singleton
 window.playerInstance = null;
+window.hybridPlayer = null;
 
 function initGlobalPlayer() {
     if (!window.playerInstance) {
         const audio = document.getElementById('globalAudioPlayer');
         if (audio) {
-            window.playerInstance = new HybridPlayer();
+            window.playerInstance = window.hybridPlayer = new HybridPlayer();
         }
+    } else if (!window.hybridPlayer) {
+        window.hybridPlayer = window.playerInstance;
     }
     return window.playerInstance;
 }
@@ -1120,43 +1522,77 @@ function parseRowLyrics(row, player) {
 }
 
 // Row play helper
-function playSongFromElement(row) {
-    const player = window.playerInstance || initGlobalPlayer();
-    if (!player || !row) return;
+function playSongFromElement(target) {
+    const player = window.playerInstance || window.hybridPlayer || initGlobalPlayer();
+    if (!player || !target) return;
+    if (typeof player.unlockAudio === 'function') {
+        player.unlockAudio();
+    }
+    const row = target.nodeType ? (target.classList.contains('track-row') ? target : target.closest('.track-row')) : target;
+    const el = row || (target.getAttribute && target.getAttribute('data-song-id') ? target : null);
+    if (!el) return;
+
+    const rawId = el.getAttribute('data-song-id');
+    const cleanId = String(rawId || '').replace(/^song_/, '');
+    const numId = parseInt(cleanId, 10);
+    const audioUrl = el.getAttribute('data-audio-url') || (numId ? `/music/stream/${numId}` : null);
+    if (!audioUrl) return;
+
     const track = {
-        id: parseInt(row.getAttribute('data-song-id')),
-        title: row.getAttribute('data-song-title'),
-        artist: row.getAttribute('data-song-artist'),
-        audioUrl: row.getAttribute('data-audio-url'),
-        coverUrl: row.getAttribute('data-cover-url'),
-        lyrics: parseRowLyrics(row, player)
+        id: numId || rawId,
+        songId: numId || rawId,
+        title: el.getAttribute('data-song-title') || el.querySelector('.track-cell-title')?.textContent?.trim() || 'Track',
+        artist: el.getAttribute('data-song-artist') || el.querySelector('.track-cell-artist')?.textContent?.trim() || 'Artist',
+        audioUrl: audioUrl,
+        coverUrl: el.getAttribute('data-cover-url') || (numId ? `/music/cover/${numId}` : null),
+        lyrics: parseRowLyrics(el, player)
     };
 
-    // Gather all songs in the current table as the queue list
-    const allRows = document.querySelectorAll('.track-row');
-    const queue = Array.from(allRows).map(r => ({
-        id: parseInt(r.getAttribute('data-song-id')),
-        title: r.getAttribute('data-song-title'),
-        artist: r.getAttribute('data-song-artist'),
-        audioUrl: r.getAttribute('data-audio-url'),
-        coverUrl: r.getAttribute('data-cover-url'),
-        lyrics: parseRowLyrics(r, player)
-    }));
+    // Gather unique tracks from page for queue
+    const allRows = document.querySelectorAll('.track-row[data-audio-url], .track-row[data-song-id]');
+    const seenIds = new Set();
+    const queue = [];
+    allRows.forEach(r => {
+        const rRawId = r.getAttribute('data-song-id');
+        if (!rRawId || seenIds.has(rRawId)) return;
+        seenIds.add(rRawId);
+        const rCleanId = String(rRawId).replace(/^song_/, '');
+        const rNumId = parseInt(rCleanId, 10);
+        queue.push({
+            id: rNumId || rRawId,
+            songId: rNumId || rRawId,
+            title: r.getAttribute('data-song-title') || r.querySelector('.track-cell-title')?.textContent?.trim() || 'Track',
+            artist: r.getAttribute('data-song-artist') || r.querySelector('.track-cell-artist')?.textContent?.trim() || 'Artist',
+            audioUrl: r.getAttribute('data-audio-url') || (rNumId ? `/music/stream/${rNumId}` : null),
+            coverUrl: r.getAttribute('data-cover-url') || (rNumId ? `/music/cover/${rNumId}` : null),
+            lyrics: parseRowLyrics(r, player)
+        });
+    });
 
-    player.playTrack(track, queue);
+    player.playTrack(track, queue.length > 0 ? queue : [track]);
 }
 
 // Add track to queue from row
-function queueTrackFromRow(row) {
-    const player = window.playerInstance || initGlobalPlayer();
-    if (!player || !row) return;
+function queueTrackFromRow(target) {
+    const player = window.playerInstance || window.hybridPlayer || initGlobalPlayer();
+    if (!player || !target) return;
+    const row = target.nodeType ? (target.classList.contains('track-row') ? target : target.closest('.track-row')) : target;
+    const el = row || (target.getAttribute && target.getAttribute('data-song-id') ? target : null);
+    if (!el) return;
+
+    const rawId = el.getAttribute('data-song-id');
+    const cleanId = String(rawId || '').replace(/^song_/, '');
+    const numId = parseInt(cleanId, 10);
+    const audioUrl = el.getAttribute('data-audio-url') || (numId ? `/music/stream/${numId}` : null);
+
     const track = {
-        id: parseInt(row.getAttribute('data-song-id')),
-        title: row.getAttribute('data-song-title'),
-        artist: row.getAttribute('data-song-artist'),
-        audioUrl: row.getAttribute('data-audio-url'),
-        coverUrl: row.getAttribute('data-cover-url'),
-        lyrics: parseRowLyrics(row, player)
+        id: numId || rawId,
+        songId: numId || rawId,
+        title: el.getAttribute('data-song-title') || el.querySelector('.track-cell-title')?.textContent?.trim() || 'Track',
+        artist: el.getAttribute('data-song-artist') || el.querySelector('.track-cell-artist')?.textContent?.trim() || 'Artist',
+        audioUrl: audioUrl,
+        coverUrl: el.getAttribute('data-cover-url') || (numId ? `/music/cover/${numId}` : null),
+        lyrics: parseRowLyrics(el, player)
     };
     player.addToQueue(track);
     showToast(`Added "${track.title}" to play queue.`, 'info');
@@ -1164,10 +1600,43 @@ function queueTrackFromRow(row) {
 
 // Play all songs helper
 function playAllSongs() {
-    const rows = document.querySelectorAll('.track-row');
+    const rows = document.querySelectorAll('.track-row[data-audio-url], .track-row[data-song-id]');
     if (rows.length > 0) {
         playSongFromElement(rows[0]);
     } else {
         showToast('No songs to play.', 'warning');
     }
 }
+
+// Play track by ID helper
+function playSongById(songId) {
+    if (!songId) return;
+    const player = window.playerInstance || window.hybridPlayer || initGlobalPlayer();
+    if (!player) return;
+    if (typeof player.unlockAudio === 'function') {
+        player.unlockAudio();
+    }
+
+    const cleanId = String(songId).replace(/^song_/, '');
+    // Specifically search for a track-row or element with data-audio-url, NOT just any element with data-song-id (which could be the heart button!)
+    const el = document.querySelector(`.track-row[data-song-id="${songId}"], .track-row[data-song-id="${cleanId}"], [data-song-id="${cleanId}"][data-audio-url]`);
+    if (el) {
+        playSongFromElement(el);
+    } else {
+        const numId = parseInt(cleanId, 10);
+        player.playTrack({
+            id: numId || songId,
+            songId: numId || songId,
+            title: 'Track',
+            artist: 'Huma',
+            audioUrl: `/music/stream/${cleanId}`,
+            coverUrl: `/music/cover/${cleanId}`
+        });
+    }
+}
+
+// Global exposure
+window.playSongFromElement = playSongFromElement;
+window.queueTrackFromRow = queueTrackFromRow;
+window.playAllSongs = playAllSongs;
+window.playSongById = playSongById;

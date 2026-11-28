@@ -127,10 +127,12 @@ def apply_security_headers(response: Response) -> Response:
 
     # Strict-Transport-Security (HSTS) when running on HTTPS or when configured
     try:
+        from flask import current_app
         is_https = (
             request.is_secure
             or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
             or request.headers.get("CF-Visitor", "") == '{"scheme":"https"}'
+            or current_app.config.get("SSL_ENABLED", False)
         )
         if is_https:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -138,14 +140,17 @@ def apply_security_headers(response: Response) -> Response:
         pass
     
     # Robust Content Security Policy allowing Google Fonts, OAuth, audio streams, and self assets
+    dlix_hosts = "http://localhost:8000 http://127.0.0.1:8000 http://127.0.0.2:8000 https://huma.com"
     csp = (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
+        f"script-src 'self' 'unsafe-inline' blob: {dlix_hosts}; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
         "img-src 'self' data: blob: https:; "
         "media-src 'self' blob: https:; "
-        "connect-src 'self' https:; "
+        f"connect-src 'self' https: blob: {dlix_hosts}; "
+        "worker-src 'self' blob:; "
+        "child-src 'self' blob:; "
         "frame-ancestors 'none'; "
         "object-src 'none'; "
         "base-uri 'self'; "

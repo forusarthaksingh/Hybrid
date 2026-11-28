@@ -1,0 +1,757 @@
+{% extends "base.html" %}
+
+{% block title %}System Administration - Huma Control Center{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-container" style="max-width: 1440px; margin: 0 auto; padding-bottom: 80px;">
+    <!-- Top Header & Metrics -->
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 24px;">
+        <div>
+            <div class="admin-badge-pill">ZERO-TRUST SECURE ADMINISTRATOR CONTROL</div>
+            <h1 style="font-size: 2.2rem; font-weight: 800; letter-spacing: -0.02em;">System Health &amp; Operations</h1>
+            <p style="font-size: 0.94rem; color: var(--text-muted);">Execute UID-targeted commands, inspect live listener telemetry, orchestrate feature rollouts, and create full system archives.</p>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <a href="{{ url_for('admin.lyrics_manager') }}" class="btn btn-secondary" style="border-radius: var(--radius-pill); padding: 9px 18px; border-color: rgba(56, 189, 248, 0.4); color: var(--aurora-cyan);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+                Synced Lyrics Manager
+            </a>
+            <button class="btn btn-primary" onclick="switchAdminTab('terminal'); insertTerminalQuick('help');" style="border-radius: var(--radius-pill); padding: 9px 18px;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                    <polyline points="4 17 10 11 4 5"></polyline>
+                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                </svg>
+                Open Terminal
+            </button>
+        </div>
+    </div>
+
+    <!-- 4-Card System Metrics Overview -->
+    <div class="admin-metrics-grid">
+        <div class="metric-card">
+            <div class="metric-icon-box icon-purple">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricTotalUsers">{{ total_users }}</span>
+                <span class="metric-label">Registered Accounts</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-blue">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricTotalSongs">{{ total_songs }}</span>
+                <span class="metric-label">Audio Tracks</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-green">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 14 14"></polyline>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value" id="metricActiveStreams">{{ active_streams|length }}</span>
+                <span class="metric-label">Active Listeners Live</span>
+            </div>
+        </div>
+
+        <div class="metric-card">
+            <div class="metric-icon-box icon-orange">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
+            </div>
+            <div class="metric-info">
+                <span class="metric-value">{{ storage_mb }} MB</span>
+                <span class="metric-label">Total Media Storage</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="admin-tabs-nav">
+        <button class="admin-tab-btn active" data-tab="users" onclick="switchAdminTab('users')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>
+            User Accounts &amp; Direct Actions
+        </button>
+        <button class="admin-tab-btn" data-tab="terminal" onclick="switchAdminTab('terminal')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            System Commands Terminal
+        </button>
+        <button class="admin-tab-btn" data-tab="streams" onclick="switchAdminTab('streams')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h5l3 7 4-14 3 7h5"></path></svg>
+            Live Stream Telemetry
+        </button>
+        <button class="admin-tab-btn" data-tab="blast" onclick="switchAdminTab('blast')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+            In-App Notification Blast
+        </button>
+        <button class="admin-tab-btn" data-tab="recommendations" onclick="switchAdminTab('recommendations')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            AI Recommendation Overrides
+        </button>
+        <button class="admin-tab-btn" data-tab="flags" onclick="switchAdminTab('flags')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+            Feature Flags &amp; Audit Logs
+        </button>
+        <button class="admin-tab-btn" data-tab="backup" onclick="switchAdminTab('backup')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            System &amp; Songs Backup
+        </button>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 1: USER ACCOUNTS & DIRECT ACTIONS -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content active" id="tabContent-users">
+        <div class="section-block">
+            <div style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <h2 style="font-size: 1.4rem; font-weight: 800;">User Accounts &amp; Targeted Controls</h2>
+                    <p style="font-size: 0.88rem; color: var(--text-muted);">Manage accounts, copy 10-digit UIDs, trigger zero-trust force actions, or inspect user layouts with Customer Support Impersonation.</p>
+                </div>
+            </div>
+
+            <div class="tracks-table-container">
+                <table class="tracks-table admin-users-table" id="adminUsersTable">
+                    <thead>
+                        <tr>
+                            <th>UID</th>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Plan Quota</th>
+                            <th>Tracks</th>
+                            <th>Storage</th>
+                            <th>Direct Zero-Trust Actions</th>
+                            <th>Management</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users %}
+                        <tr id="userRow-{{ u.id }}">
+                            <td>
+                                <code class="uid-tag" title="Click to copy 10-digit UID & target terminal" 
+                                      onclick="navigator.clipboard.writeText('{{ u.uid or '' }}'); showToast('Copied UID: {{ u.uid }}', 'info');" 
+                                      style="cursor: pointer; font-family: monospace; font-size: 0.85rem; color: var(--aurora-mint); background: rgba(52, 211, 153, 0.1); padding: 4px 8px; border-radius: var(--radius-xs); border: 1px solid rgba(52, 211, 153, 0.3);">
+                                    {{ u.uid or 'N/A' }}
+                                </code>
+                            </td>
+                            <td>
+                                <div class="user-cell-meta">
+                                    <span class="user-cell-name">{{ u.username }}</span>
+                                    <span class="user-cell-email">{{ u.email or 'No email' }}</span>
+                                </div>
+                            </td>
+                            <td>
+                                {% if u.is_admin %}
+                                <span class="badge badge-admin">ADMIN</span>
+                                {% else %}
+                                <span class="badge badge-default">LISTENER</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.is_active %}
+                                <span class="badge badge-subscribed" id="statusBadge-{{ u.id }}">ACTIVE</span>
+                                {% else %}
+                                <span class="badge badge-danger" id="statusBadge-{{ u.id }}">DEACTIVATED</span>
+                                {% endif %}
+                            </td>
+                            <td id="userPlanCell-{{ u.id }}">
+                                {% if u.is_admin %}
+                                <span class="badge badge-admin">UNLIMITED (ADMIN)</span>
+                                {% elif u.subscription_plan == 'plan_129' %}
+                                <span class="badge badge-vip" id="subBadge-{{ u.id }}">👑 VIP PRO (₹129)</span>
+                                {% elif u.subscription_plan == 'plan_59' or u.is_subscribed %}
+                                <span class="badge badge-subscribed" id="subBadge-{{ u.id }}">⭐ STANDARD (₹59)</span>
+                                {% else %}
+                                <span class="badge badge-free" id="subBadge-{{ u.id }}">FREE (500 MB)</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ u.song_count }}</td>
+                            <td>{{ (u.total_storage_bytes / (1024 * 1024))|round(1) }} MB</td>
+                            <td>
+                                {% if u.id == current_admin_id %}
+                                <span class="badge-self">Active Session</span>
+                                {% else %}
+                                <div class="user-action-buttons">
+                                    <!-- Force Logout Across Devices -->
+                                    <button class="btn-icon-sm" title="Force Logout Across All Devices (Invalidate Sessions)" 
+                                            onclick="executeForceLogout('{{ u.uid }}', '{{ u.username|escape }}')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2">
+                                            <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                                            <line x1="12" y1="2" x2="12" y2="12"></line>
+                                        </svg>
+                                    </button>
+
+                                    <!-- Reset Password -->
+                                    <button class="btn-icon-sm" title="Manually Trigger Password Reset" 
+                                            onclick="executeResetPassword('{{ u.uid }}', '{{ u.username|escape }}')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2">
+                                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                        </svg>
+                                    </button>
+
+                                    <!-- Live Token Refresh -->
+                                    <button class="btn-icon-sm" title="Live Token Refresh & Security Cycle" 
+                                            onclick="executeRefreshToken('{{ u.uid }}', '{{ u.username|escape }}')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2">
+                                            <polyline points="23 4 23 10 17 10"></polyline>
+                                            <polyline points="1 20 1 14 7 14"></polyline>
+                                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                        </svg>
+                                    </button>
+
+                                    <!-- Customer Support Impersonation Mode -->
+                                    <button class="btn-icon-sm" title="Customer Support Impersonation Mode (Read-Only Layout View)" 
+                                            onclick="executeImpersonate('{{ u.uid }}', '{{ u.username|escape }}')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                            <circle cx="12" cy="12" r="3"></circle>
+                                        </svg>
+                                    </button>
+
+                                    <!-- Direct DB Overrides -->
+                                    <button class="btn-icon-sm" title="Direct Database Override" 
+                                            onclick="openDirectOverrideModal('{{ u.uid }}', '{{ u.username|escape }}', '{{ u.subscription_plan }}', {{ 1 if u.is_active else 0 }}, '{{ u.name|escape }}', '{{ u.email|escape }}')">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2">
+                                            <circle cx="12" cy="12" r="3"></circle>
+                                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if u.id == current_admin_id %}
+                                <span class="badge-self">Current Session</span>
+                                {% else %}
+                                <div class="user-action-buttons">
+                                    {% if not u.is_admin %}
+                                    <div class="admin-plan-select-wrap">
+                                        <select class="admin-plan-dropdown" id="planSelect-{{ u.id }}" 
+                                                onchange="changeUserPlan({{ u.id }}, this.value, '{{ u.username|escape }}')"
+                                                title="Change user subscription tier">
+                                            <option value="free" {% if not u.is_subscribed and (not u.subscription_plan or u.subscription_plan == 'free') %}selected{% endif %}>Free Tier</option>
+                                            <option value="plan_59" {% if u.subscription_plan == 'plan_59' or (u.is_subscribed and u.subscription_plan != 'plan_129') %}selected{% endif %}>Standard (₹59)</option>
+                                            <option value="plan_129" {% if u.subscription_plan == 'plan_129' %}selected{% endif %}>VIP Pro (₹129)</option>
+                                        </select>
+                                    </div>
+                                    <button class="btn btn-sm {% if u.is_active %}btn-secondary{% else %}btn-primary{% endif %}" 
+                                            id="btnStatusToggle-{{ u.id }}"
+                                            onclick="toggleUserStatus({{ u.id }}, '{{ u.uid }}')">
+                                        {% if u.is_active %}Deactivate{% else %}Reactivate{% endif %}
+                                    </button>
+                                    {% endif %}
+                                    <button class="btn btn-sm btn-danger-outline" 
+                                            onclick="promptDeleteUser({{ u.id }}, '{{ u.username|escape }}', {{ u.song_count }})">
+                                        Delete
+                                    </button>
+                                </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 2: SYSTEM COMMANDS TERMINAL (UID-TARGETED DIRECT PANEL) -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-terminal">
+        <div class="terminal-container">
+            <div class="terminal-titlebar">
+                <div class="terminal-window-buttons">
+                    <span class="terminal-dot terminal-dot-red"></span>
+                    <span class="terminal-dot terminal-dot-yellow"></span>
+                    <span class="terminal-dot terminal-dot-green"></span>
+                    <span class="terminal-title" style="margin-left: 8px;">huma-zero-trust-terminal [UID COMMANDER]</span>
+                </div>
+                <div class="terminal-actions-quick">
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('help')">help</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('info ')">info &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('logout ')">logout &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('reset-pass ')">reset-pass &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('refresh-token ')">refresh-token &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('override ')">override &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('status ')">status &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('impersonate ')">impersonate &lt;uid&gt;</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('streams')">streams</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('blast all ')">blast</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('backup')">backup</span>
+                    <span class="terminal-quick-chip" onclick="insertTerminalQuick('flags')">flags</span>
+                    <span class="terminal-quick-chip" onclick="executeTerminalCommand('clear')">clear</span>
+                </div>
+            </div>
+
+            <div class="terminal-output" id="terminalOutput">=== HUMA ZERO-TRUST SECURITY TERMINAL ===
+Connected to Master Server: 127.0.0.2
+Target 10-digit account IDs directly with real-time backend script overrides.
+Type 'help' to review syntax or click quick chips above.
+
+</div>
+
+            <div class="terminal-prompt-row">
+                <span class="terminal-prompt-label">huma-admin@system:~$</span>
+                <input type="text" id="terminalInput" class="terminal-input" placeholder="Type command (e.g. info 1234567890, logout <uid>, reset-pass <uid>, backup, flags)..." autocomplete="off" spellcheck="false">
+                <button type="button" id="terminalRunBtn" class="terminal-run-btn" onclick="executeTerminalCommand()">Execute</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 3: LIVE STREAM TELEMETRY -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-streams">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <div>
+                <h2 style="font-size: 1.4rem; font-weight: 800;">Real-Time Listener Telemetry</h2>
+                <p style="font-size: 0.88rem; color: var(--text-muted);">Inspect currently streaming tracks, playback positions, active queues, and connection latency for real-time troubleshooting.</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <span class="badge badge-subscribed" id="liveStreamCountBadge">{{ active_streams|length }} Active</span>
+                <button class="btn btn-secondary btn-sm" onclick="refreshLiveStreams()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;">
+                        <polyline points="23 4 23 10 17 10"></polyline>
+                        <polyline points="1 20 1 14 7 14"></polyline>
+                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                    </svg>
+                    Refresh Now
+                </button>
+            </div>
+        </div>
+
+        <div class="streams-grid" id="liveStreamsContainer">
+            {% if active_streams %}
+                {% for s in active_streams %}
+                <div class="stream-card">
+                    <div class="stream-card-header">
+                        <span class="stream-live-pulse">
+                            <span class="stream-pulse-dot"></span>
+                            Streaming Live
+                        </span>
+                        <span style="font-size: 0.75rem; color: var(--aurora-cyan); font-family: monospace; background: rgba(56, 189, 248, 0.1); padding: 2px 8px; border-radius: 4px;">
+                            {{ s.latency_ms or 38 }}ms latency
+                        </span>
+                    </div>
+                    <div>
+                        <div style="font-weight: 700; color: #fff; font-size: 1.05rem;">{{ s.title or 'Unknown Track' }}</div>
+                        <div style="font-size: 0.85rem; color: var(--text-muted);">{{ s.artist or 'Unknown Artist' }}</div>
+                    </div>
+                    <div class="stream-progress-track">
+                        {% set pct = 0 %}
+                        {% if s.duration and s.duration > 0 %}
+                            {% set pct = [100, ((s.position / s.duration) * 100)|round]|min %}
+                        {% endif %}
+                        <div class="stream-progress-bar" style="width: {{ pct }}%;"></div>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--text-dim); font-family: monospace;">
+                        <span>UID: {{ s.uid or 'N/A' }} ({{ s.username or 'Listener' }})</span>
+                        <span>{{ (s.position // 60)|int }}:{{ "%02d"|format((s.position % 60)|int) }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div style="grid-column: 1 / -1; padding: 40px; text-align: center; color: var(--text-muted); background: var(--glass-bg); border-radius: var(--radius-md); border: 1px dashed var(--glass-border);">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 12px; opacity: 0.5;">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <div style="font-weight: 700; font-size: 1.1rem; color: #fff; margin-bottom: 4px;">No Active Live Streams</div>
+                    <div style="font-size: 0.88rem;">When listeners play music in their browsers or devices, real-time telemetry will appear here.</div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 4: IN-APP NOTIFICATION BLAST -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-blast">
+        <div class="section-block" style="max-width: 800px; margin: 0 auto;">
+            <div style="margin-bottom: 20px;">
+                <h2 style="font-size: 1.4rem; font-weight: 800;">In-App Notification Blast</h2>
+                <p style="font-size: 0.88rem; color: var(--text-muted);">Target custom announcements, push notifications, and system alerts to specific tiers, regions, or individual 10-digit UIDs.</p>
+            </div>
+
+            <form onsubmit="submitNotificationBlast(event)">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="form-group-admin">
+                        <label for="blastTargetType">Target Audience</label>
+                        <select id="blastTargetType" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                            <option value="all">All Registered Users</option>
+                            <option value="plan_129">VIP Pro Tier Users (₹129)</option>
+                            <option value="plan_59">Standard Tier Users (₹59)</option>
+                            <option value="free">Free Tier Users</option>
+                            <option value="uid">Specific 10-Digit UID</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group-admin">
+                        <label for="blastLevel">Alert Priority Level</label>
+                        <select id="blastLevel" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                            <option value="info">Information (Cyan / Blue)</option>
+                            <option value="success">Success / Promotion (Emerald)</option>
+                            <option value="warning">System Warning (Amber)</option>
+                            <option value="urgent">Urgent Announcement (Red)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-admin">
+                    <label for="blastTargetValue">Target Value (If UID or Region Selected)</label>
+                    <input type="text" id="blastTargetValue" class="form-input-admin" placeholder="Enter 10-digit UID or leave blank for plan/all targets...">
+                </div>
+
+                <div class="form-group-admin">
+                    <label for="blastTitle">Notification Title</label>
+                    <input type="text" id="blastTitle" class="form-input-admin" value="System Announcement" required>
+                </div>
+
+                <div class="form-group-admin">
+                    <label for="blastMessage">Notification Body Message</label>
+                    <textarea id="blastMessage" class="form-input-admin" rows="4" placeholder="Enter broadcast announcement message..." required></textarea>
+                </div>
+
+                <button type="submit" id="btnSubmitBlast" class="btn btn-primary" style="border-radius: var(--radius-pill); padding: 10px 24px; font-weight: 700;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    Dispatch Notification Blast
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 5: AI RECOMMENDATION OVERRIDES -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-recommendations">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;">
+            <!-- Form to Add Override -->
+            <div class="section-block">
+                <h2 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 8px;">Add Algorithmic Override</h2>
+                <p style="font-size: 0.86rem; color: var(--text-muted); margin-bottom: 18px;">Boost, damp, or block specific tracks, artists, or genres on discovery charts.</p>
+
+                <form onsubmit="submitRecommendationOverride(event)">
+                    <div class="form-group-admin">
+                        <label for="recTargetType">Target Entity Type</label>
+                        <select id="recTargetType" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                            <option value="track">Audio Track (Title)</option>
+                            <option value="artist">Artist Name</option>
+                            <option value="genre">Music Genre</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group-admin">
+                        <label for="recTargetValue">Entity Name / Identifier</label>
+                        <input type="text" id="recTargetValue" class="form-input-admin" placeholder="e.g. Ed Sheeran, Hip-Hop, Nightcall..." required>
+                    </div>
+
+                    <div class="form-group-admin">
+                        <label for="recWeight">Algorithmic Weight Multiplier</label>
+                        <select id="recWeight" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                            <option value="3.0">3.0x (Mega Boost - Chart Topper)</option>
+                            <option value="2.0">2.0x (High Boost)</option>
+                            <option value="1.5">1.5x (Moderate Boost)</option>
+                            <option value="0.5">0.5x (Damp Weight)</option>
+                            <option value="0.0">0.0x (Suppress / Blacklist)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group-admin">
+                        <label for="recNotes">Operational Notes</label>
+                        <input type="text" id="recNotes" class="form-input-admin" placeholder="Optional context or campaign details...">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="border-radius: var(--radius-pill); padding: 9px 20px;">
+                        Save Override Rule
+                    </button>
+                </form>
+            </div>
+
+            <!-- Active Overrides Table -->
+            <div class="section-block">
+                <h2 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 8px;">Active AI Overrides</h2>
+                <p style="font-size: 0.86rem; color: var(--text-muted); margin-bottom: 18px;">Current active algorithmic modifier weights.</p>
+
+                <div class="tracks-table-container">
+                    <table class="tracks-table">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Target</th>
+                                <th>Multiplier</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% if recommendation_overrides %}
+                                {% for r in recommendation_overrides %}
+                                <tr id="recRow-{{ r.id }}">
+                                    <td><span class="badge badge-default">{{ r.target_type|upper }}</span></td>
+                                    <td style="font-weight: 700; color: #fff;">{{ r.target_value }}</td>
+                                    <td>
+                                        {% if r.weight_multiplier >= 1.5 %}
+                                        <span class="badge badge-subscribed">{{ r.weight_multiplier }}x BOOST</span>
+                                        {% elif r.weight_multiplier == 0.0 %}
+                                        <span class="badge badge-danger">BLOCKED (0x)</span>
+                                        {% else %}
+                                        <span class="badge badge-vip">{{ r.weight_multiplier }}x DAMP</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-danger-outline" onclick="deleteRecommendationOverride({{ r.id }})">Remove</button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr>
+                                    <td colspan="4" style="text-align: center; color: var(--text-muted); padding: 24px;">No custom algorithmic weights active. Organic discovery engine running.</td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 6: FEATURE FLAGS & AUDIT LOGS -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-flags">
+        <div style="margin-bottom: 24px;">
+            <h2 style="font-size: 1.4rem; font-weight: 800;">Runtime Feature Flags</h2>
+            <p style="font-size: 0.88rem; color: var(--text-muted);">Dynamically enable or disable application features for gradual rollouts and defensive A/B testing without redeployment.</p>
+        </div>
+
+        <div class="feature-flags-grid">
+            {% for f in feature_flags %}
+            <div class="flag-card">
+                <div>
+                    <div style="font-weight: 700; color: #fff; font-size: 0.98rem;">{{ f.key|replace('_', ' ')|title }}</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted);">{{ f.description or 'Runtime flag toggle' }}</div>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" {% if f.is_enabled %}checked{% endif %} onchange="toggleFeatureFlag('{{ f.key }}', this.checked)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Audit Logging -->
+        <div class="section-block">
+            <h2 style="font-size: 1.3rem; font-weight: 800; margin-bottom: 8px;">Persistent Administrative Audit Trail</h2>
+            <p style="font-size: 0.86rem; color: var(--text-muted); margin-bottom: 18px;">Every single administrator action, targeted UID, and command execution is cryptographically logged for accountability.</p>
+
+            <div class="tracks-table-container">
+                <table class="tracks-table" style="font-size: 0.84rem;">
+                    <thead>
+                        <tr>
+                            <th>Action</th>
+                            <th>Target UID</th>
+                            <th>Details</th>
+                            <th>Admin</th>
+                            <th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if recent_audits %}
+                            {% for a in recent_audits %}
+                            <tr>
+                                <td><span class="badge badge-default">{{ a.action }}</span></td>
+                                <td>
+                                    {% if a.target_uid %}
+                                    <code style="color: var(--aurora-mint); font-family: monospace;">{{ a.target_uid }}</code>
+                                    {% else %}
+                                    <span style="color: var(--text-dim);">-</span>
+                                    {% endif %}
+                                </td>
+                                <td style="color: #cbd5e1; max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ a.details }}">{{ a.details }}</td>
+                                <td style="color: var(--aurora-cyan);">{{ a.admin_username }}</td>
+                                <td style="color: var(--text-dim); font-family: monospace;">{{ a.created_at }}</td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 20px;">No audit records found.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 7: SYSTEM & SONGS BACKUP -->
+    <!-- ================================================================= -->
+    <div class="admin-tab-content" id="tabContent-backup">
+        <div class="backup-panel">
+            <div class="backup-details">
+                <div class="admin-badge-pill" style="margin-bottom: 6px;">DISASTER RECOVERY ARCHIVE</div>
+                <h2 style="font-size: 1.5rem; font-weight: 800;">Full System, Database &amp; Songs Backup</h2>
+                <p style="font-size: 0.9rem; color: var(--text-muted); max-width: 680px;">
+                    Creates a complete ZIP archive comprising the entire backend source code, SQLite database, migrations, and all uploaded audio tracks. 
+                    <strong style="color: #fca5a5;">Every time a new backup is created, any prior backup is safely deleted so only the latest remains.</strong>
+                </p>
+                <div style="margin-top: 10px; font-size: 0.85rem; color: var(--text-dim); font-family: monospace;">
+                    <span>Archive: <strong id="backupFileName" style="color: #fff;">{{ backup_info.name if backup_info else 'None created yet' }}</strong></span>
+                    {% if backup_info %}
+                    <span style="margin-left: 16px;">Size: <strong id="backupFileSize" style="color: var(--aurora-mint);">{{ backup_info.size_mb }} MB</strong></span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="backup-actions">
+                <button type="button" id="btnCreateBackup" class="btn btn-primary" onclick="triggerCreateBackup()" style="border-radius: var(--radius-pill); padding: 12px 24px; font-weight: 700;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span id="backupBtnLabel">Create Full System Backup</span>
+                </button>
+
+                <a id="backupDownloadWrap" href="{{ url_for('admin.download_backup') }}" class="btn btn-secondary" style="border-radius: var(--radius-pill); padding: 12px 20px; font-weight: 700; {% if not backup_info %}display: none;{% endif %}">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;">
+                        <path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    Download Latest Backup (.zip)
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- MODALS -->
+<!-- ===================================================================== -->
+
+<!-- Modal: Password Reset Result -->
+<div class="modal-backdrop" id="passResetResultModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title" style="color: var(--aurora-mint);">Password Reset Successful</h3>
+            <button class="modal-close-btn" onclick="document.getElementById('passResetResultModal').classList.remove('show')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="margin-bottom: 12px;">The password for user <strong id="passResetTargetUser"></strong> (UID: <code id="passResetTargetUid"></code>) has been reset and all devices logged out.</p>
+            <div class="form-group-admin">
+                <label>New Temporary Password (Provide to user securely):</label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="passResetNewPassword" class="form-input-admin" readonly style="font-family: monospace; font-weight: 700; color: var(--aurora-mint);">
+                    <button type="button" class="btn btn-secondary" onclick="navigator.clipboard.writeText(document.getElementById('passResetNewPassword').value); showToast('Password copied to clipboard', 'info');">Copy</button>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('passResetResultModal').classList.remove('show')">Done</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Direct Database Overrides -->
+<div class="modal-backdrop" id="directOverrideModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title">Direct Database Override</h3>
+            <button class="modal-close-btn" onclick="closeDirectOverrideModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 14px;">Bypass menus and directly override database fields for <strong id="overrideTitleUser" style="color: #fff;"></strong>.</p>
+            <input type="hidden" id="overrideUid">
+
+            <div class="form-group-admin">
+                <label for="overridePlan">Subscription Plan Tier</label>
+                <select id="overridePlan" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                    <option value="free">Free Tier (500 MB)</option>
+                    <option value="plan_59">Standard (₹59)</option>
+                    <option value="plan_129">VIP Pro (₹129)</option>
+                </select>
+            </div>
+
+            <div class="form-group-admin">
+                <label for="overrideActive">Account Status</label>
+                <select id="overrideActive" class="admin-plan-dropdown" style="padding: 10px 14px;">
+                    <option value="1">Active / Verified</option>
+                    <option value="0">Deactivated / Suspended</option>
+                </select>
+            </div>
+
+            <div class="form-group-admin">
+                <label for="overrideName">Full Name</label>
+                <input type="text" id="overrideName" class="form-input-admin">
+            </div>
+
+            <div class="form-group-admin">
+                <label for="overrideEmail">Email Address</label>
+                <input type="email" id="overrideEmail" class="form-input-admin">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeDirectOverrideModal()">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btnSubmitOverride" onclick="submitDirectOverride()">Commit Override</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Confirm Delete User -->
+<div class="modal-backdrop" id="deleteUserModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 class="modal-title" style="color: #f87171;">Permanently Delete User</h3>
+            <button class="modal-close-btn" onclick="closeDeleteUserModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="margin-bottom: 14px;">Are you sure you want to permanently delete user <strong id="deleteTargetUsername"></strong>?</p>
+            <div style="background: rgba(153, 27, 27, 0.25); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: var(--radius-sm); padding: 14px; font-size: 0.88rem; color: #fca5a5;">
+                <strong>Warning:</strong> This action is irreversible. All associated audio files (<span id="deleteTargetTracks">0</span> tracks), playlists, and database records will be permanently purged from the server disk.
+            </div>
+            <input type="hidden" id="deleteTargetUserId">
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" onclick="closeDeleteUserModal()">Cancel</button>
+            <button type="button" class="btn btn-danger" id="btnConfirmDeleteUser" onclick="executeDeleteUser()">Confirm Deletion</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

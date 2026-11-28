@@ -1,0 +1,450 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="modern-dashboard">
+    <!-- Top Greeting & Category Filter Capsules (Inspired by Notee - Image 1) -->
+    <div class="dash-greeting-row">
+        <div class="dash-greeting-box">
+            <div class="dash-greeting-avatar">
+                {% if current_user.profile_photo %}
+                    <img src="{{ url_for('auth.user_avatar', user_id=current_user.id) }}" alt="{{ current_user.username }}">
+                {% else %}
+                    <div class="spatial-avatar-circle" style="width: 44px; height: 44px; font-size: 1.1rem;">
+                        <span>{{ (current_user.name or current_user.username)[0]|upper }}</span>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="dash-greeting-texts">
+                <span class="dash-greeting-sub">Hi {{ current_user.name or current_user.username }}</span>
+                <h1 class="dash-greeting-title">Best music for you is here!</h1>
+            </div>
+        </div>
+
+        <!-- Filter Mood Pills -->
+        <div class="dash-pills-row">
+            <button class="dash-pill active" onclick="filterCategory(this, 'all')">All</button>
+            <button class="dash-pill" onclick="filterCategory(this, 'music')">Music</button>
+            <button class="dash-pill" onclick="filterCategory(this, 'podcasts')">Podcasts</button>
+            <button class="dash-pill" onclick="filterCategory(this, 'audiobooks')">Audiobooks</button>
+            <button class="dash-pill" onclick="filterCategory(this, 'new')">New Releases</button>
+        </div>
+    </div>
+
+    <!-- 2-Column Responsive Bento Layout (Main Stage + Right Column Widget) -->
+    <div class="dash-layout-grid">
+        
+        <!-- LEFT / MAIN COLUMN -->
+        <div class="dash-main-col">
+            
+            <!-- Bento Hero: Album of the Day (Inspired by Muify - Image 2) -->
+            <section class="album-day-hero">
+                <div class="hero-bento-card">
+                    <div class="hero-bento-header">
+                        <div>
+                            <span class="hero-tag">Album of the day</span>
+                            <span class="hero-meta-sub">HiFi Master &bull; Lossless Streaming</span>
+                        </div>
+                        <span class="hero-brand-mark">Huma</span>
+                    </div>
+
+                    <div class="hero-bento-visual">
+                        <div class="hero-cover-preview" onclick="{% if trending_songs and trending_songs|length > 0 %}playSongById('{{ trending_songs[0].id }}'){% else %}navigateTo('{{ url_for('music.youtube_search') }}'){% endif %}">
+                            {% if trending_songs and trending_songs|length > 0 %}
+                                <img src="{{ url_for('music.song_cover', song_id=trending_songs[0].id) }}" alt="Featured Cover" class="hero-art-img" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                            {% else %}
+                                <img src="{{ url_for('static', filename='images/default-cover.svg') }}" alt="Featured Cover" class="hero-art-img">
+                            {% endif %}
+                            <div class="hero-play-pulse">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+                                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="hero-bento-footer">
+                        <div class="hero-footer-meta">
+                            {% if trending_songs and trending_songs|length > 0 %}
+                                <h2 class="hero-album-title">{{ trending_songs[0].title }}</h2>
+                                <p class="hero-album-artist">{{ trending_songs[0].artist or 'Featured Track' }} &bull; Lossless Audio</p>
+                            {% else %}
+                                <h2 class="hero-album-title">Sonic Horizon</h2>
+                                <p class="hero-album-artist">Curated Master &bull; 2026 Lossless</p>
+                            {% endif %}
+                        </div>
+                        <button class="btn-hero-heart {% if trending_songs and trending_songs|length > 0 and trending_songs[0].id %}btn-track-heart{% endif %}" 
+                                {% if trending_songs and trending_songs|length > 0 %}
+                                data-song-id="{{ trending_songs[0].id }}"
+                                onclick="toggleTrackFavorite(event, '{{ trending_songs[0].id }}', '{{ trending_songs[0].title|replace('\'', '\\\'') }}', '{{ trending_songs[0].artist|replace('\'', '\\\'') }}', '{{ url_for('music.song_cover', song_id=trending_songs[0].id) }}', this)"
+                                {% endif %}
+                                title="Add to Favorites" aria-label="Add to Favorites">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Albums of the Week / Recommended For You (2x2 Grid) -->
+            <section class="section-block" style="margin-top: 28px;">
+                <div class="section-header-row">
+                    <div>
+                        <h2 class="section-title">Albums of the Week</h2>
+                        <span class="section-sub">Curated soundscapes and popular releases</span>
+                    </div>
+                    <a href="{{ url_for('music.youtube_search') }}" class="btn-section-link">See All &rarr;</a>
+                </div>
+
+                <div class="albums-week-grid">
+                    {% if trending_songs and trending_songs|length > 1 %}
+                        {% for song in trending_songs[1:5] %}
+                        <div class="album-card track-row" data-song-id="{{ song.id }}" data-song-title="{{ song.title }}" data-song-artist="{{ song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=song.id) }}" data-song-lyrics="{{ song.lyrics or '' }}">
+                            <div class="album-card-art-box">
+                                <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="{{ song.title }}" class="album-card-img" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                                <button class="album-card-play-btn" onclick="playSongFromElement(this.closest('.album-card'))" aria-label="Play {{ song.title }}">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                                        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                    </svg>
+                                </button>
+                                <span class="album-card-huma-badge">Huma</span>
+                            </div>
+                            <div class="album-card-meta">
+                                <h3 class="album-card-title">{{ song.title }}</h3>
+                                <p class="album-card-artist">{{ song.artist or 'Various Artists' }}</p>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <!-- Clean Fallback Mock Cards -->
+                        <div class="album-card" onclick="triggerGenreSearch('Slow Dance Chill')">
+                            <div class="album-card-art-box">
+                                <img src="{{ url_for('static', filename='images/default-cover.svg') }}" alt="Slow Dance" class="album-card-img">
+                                <div class="album-card-play-btn">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                                </div>
+                                <span class="album-card-huma-badge">Huma</span>
+                            </div>
+                            <div class="album-card-meta">
+                                <h3 class="album-card-title">Slow Dance</h3>
+                                <p class="album-card-artist">Acoustic &bull; 2026</p>
+                            </div>
+                        </div>
+                        <div class="album-card" onclick="triggerGenreSearch('Rain and Ambient')">
+                            <div class="album-card-art-box">
+                                <img src="{{ url_for('static', filename='images/default-cover.svg') }}" alt="Rain" class="album-card-img">
+                                <div class="album-card-play-btn">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                                </div>
+                                <span class="album-card-huma-badge">Huma</span>
+                            </div>
+                            <div class="album-card-meta">
+                                <h3 class="album-card-title">Rain Moods</h3>
+                                <p class="album-card-artist">Ambient Study &bull; 2026</p>
+                            </div>
+                        </div>
+                        <div class="album-card" onclick="triggerGenreSearch('Lo-Fi Chill Beats')">
+                            <div class="album-card-art-box">
+                                <img src="{{ url_for('static', filename='images/default-cover.svg') }}" alt="Family Time" class="album-card-img">
+                                <div class="album-card-play-btn">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                                </div>
+                                <span class="album-card-huma-badge">Huma</span>
+                            </div>
+                            <div class="album-card-meta">
+                                <h3 class="album-card-title">Golden Sunset</h3>
+                                <p class="album-card-artist">Warm Beats &bull; 2026</p>
+                            </div>
+                        </div>
+                        <div class="album-card" onclick="triggerGenreSearch('Synthwave Cyberpunk Mix')">
+                            <div class="album-card-art-box">
+                                <img src="{{ url_for('static', filename='images/default-cover.svg') }}" alt="Getting Young" class="album-card-img">
+                                <div class="album-card-play-btn">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                                </div>
+                                <span class="album-card-huma-badge">Huma</span>
+                            </div>
+                            <div class="album-card-meta">
+                                <h3 class="album-card-title">Electric Dream</h3>
+                                <p class="album-card-artist">Synthwave &bull; 2026</p>
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Popular Artists Circular Row (Inspired by Notee - Image 1) -->
+            <section class="section-block" style="margin-top: 32px;">
+                <div class="section-header-row">
+                    <div>
+                        <h2 class="section-title">Popular Artists</h2>
+                        <span class="section-sub">Top creators trending right now</span>
+                    </div>
+                    <a href="{{ url_for('music.youtube_search') }}" class="btn-section-link">See All &rarr;</a>
+                </div>
+
+                <div class="artists-circle-row">
+                    <div class="artist-circle-item" onclick="triggerGenreSearch('Lana Del Rey')">
+                        <div class="artist-circle-avatar" style="background: linear-gradient(135deg, #ec4899, #8b5cf6);">
+                            <span>LDR</span>
+                        </div>
+                        <span class="artist-circle-name">Lana Del Rey</span>
+                    </div>
+
+                    <div class="artist-circle-item" onclick="triggerGenreSearch('Benson Boone')">
+                        <div class="artist-circle-avatar" style="background: linear-gradient(135deg, #3b82f6, #06b6d4);">
+                            <span>BB</span>
+                        </div>
+                        <span class="artist-circle-name">Benson Boone</span>
+                    </div>
+
+                    <div class="artist-circle-item" onclick="triggerGenreSearch('Lady Gaga')">
+                        <div class="artist-circle-avatar" style="background: linear-gradient(135deg, #a855f7, #6366f1);">
+                            <span>LG</span>
+                        </div>
+                        <span class="artist-circle-name">Lady Gaga</span>
+                    </div>
+
+                    <div class="artist-circle-item" onclick="triggerGenreSearch('Ariana Grande')">
+                        <div class="artist-circle-avatar" style="background: linear-gradient(135deg, #f43f5e, #f59e0b);">
+                            <span>AG</span>
+                        </div>
+                        <span class="artist-circle-name">Ariana Grande</span>
+                    </div>
+
+                    <div class="artist-circle-item" onclick="triggerGenreSearch('Billie Eilish')">
+                        <div class="artist-circle-avatar" style="background: linear-gradient(135deg, #10b981, #3b82f6);">
+                            <span>BE</span>
+                        </div>
+                        <span class="artist-circle-name">Billie Eilish</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Daily Mix / Tracks Table (Inspired by Muify - Image 2) -->
+            <section class="section-block" style="margin-top: 32px; margin-bottom: 24px;">
+                <div class="section-header-row">
+                    <div>
+                        <h2 class="section-title">Daily Mix &bull; Recent Tracks</h2>
+                        <span class="section-sub">Your personal soundtrack updated live</span>
+                    </div>
+                    <a href="{{ url_for('music.songs') }}" class="btn-section-link">Explore All &rarr;</a>
+                </div>
+
+                {% if recent_songs and recent_songs|length > 0 %}
+                <div class="tracks-table-container">
+                    <table class="tracks-table" id="dailyMixTracksTable">
+                        <thead>
+                            <tr>
+                                <th style="width: 44px; text-align: center;">#</th>
+                                <th>Title</th>
+                                <th>Album</th>
+                                <th>Time</th>
+                                <th style="width: 44px; text-align: center;"></th>
+                                <th style="width: 44px; text-align: center;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for song in recent_songs %}
+                            <tr class="track-row" data-song-id="{{ song.id }}" data-song-title="{{ song.title }}" data-song-artist="{{ song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=song.id) }}" data-song-lyrics="{{ song.lyrics or '' }}">
+                                <td style="text-align: center;">
+                                    <button class="track-play-btn" onclick="playSongFromElement(this.closest('.track-row'))" aria-label="Play {{ song.title }}">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                                        </svg>
+                                    </button>
+                                </td>
+                                <td>
+                                    <div class="track-title-cell">
+                                        <img src="{{ url_for('music.song_cover', song_id=song.id) }}" alt="" class="track-cell-art" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                                        <div class="track-cell-info">
+                                            <span class="track-cell-title" title="{{ song.title }}">{{ song.title }}</span>
+                                            <span class="track-cell-artist">{{ song.artist or 'Unknown Artist' }}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="track-cell-album">{{ song.album or 'Single' }}</td>
+                                <td class="track-cell-duration">
+                                    {% if song.duration %}
+                                        {{ (song.duration // 60)|int }}:{{ '%02d'|format((song.duration % 60)|int) }}
+                                    {% else %}
+                                        --:--
+                                    {% endif %}
+                                </td>
+                                <td style="text-align: center;">
+                                    <!-- Heart Like Button -->
+                                    <button class="btn-track-heart track-heart-btn" 
+                                            data-song-id="{{ song.id }}"
+                                            onclick="toggleTrackFavorite(event, '{{ song.id }}', '{{ song.title|replace('\'', '\\\'') }}', '{{ song.artist|replace('\'', '\\\'') }}', '{{ url_for('music.song_cover', song_id=song.id) }}', this)"
+                                            title="Add to Favorites" aria-label="Add to Favorites">
+                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                                        </svg>
+                                    </button>
+                                </td>
+                                <td style="text-align: center;">
+                                    <!-- Triple-Dot Options Menu -->
+                                    <div class="track-menu-wrapper">
+                                        <button class="btn-track-more" onclick="toggleTrackDropdown(event, this)" title="Track Options" aria-label="Track Options">
+                                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <circle cx="12" cy="12" r="1.5"></circle>
+                                                <circle cx="12" cy="5" r="1.5"></circle>
+                                                <circle cx="12" cy="19" r="1.5"></circle>
+                                            </svg>
+                                        </button>
+                                        <div class="track-menu-dropdown">
+                                            <button type="button" class="dropdown-item" onclick="queueTrackFromRow(this.closest('.track-row'))">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
+                                                <span>Add to Queue</span>
+                                            </button>
+                                            <button type="button" class="dropdown-item" onclick="openAddToPlaylistModal('{{ song.id }}', '{{ song.title|replace('\'', '\\\'') }}')">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                                                <span>Add to Playlist</span>
+                                            </button>
+                                            <button type="button" class="dropdown-item" onclick="openReportSongModal('{{ song.id }}', '{{ song.title|replace('\'', '\\\'') }}')">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                                                <span>Report Issue</span>
+                                            </button>
+                                            {% if current_user and (current_user.is_admin or song.owner_id == current_user.id) %}
+                                            <div class="dropdown-divider"></div>
+                                            <button type="button" class="dropdown-item dropdown-danger" onclick="confirmDeleteSong('{{ song.id }}', '{{ song.title|replace('\'', '\\\'') }}')">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                                                <span>Delete Track</span>
+                                            </button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state-card" style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 36px 24px; text-align: center;">
+                    <div style="font-size: 2.2rem; margin-bottom: 12px; color: var(--accent-violet);">🎵</div>
+                    <h3 style="font-size: 1.15rem; font-weight: 700; margin-bottom: 8px;">No tracks heard yet</h3>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; max-width: 440px; margin: 0 auto 20px;">Stream your favorite tracks or search any song on the cloud to start building your personal library.</p>
+                    <a href="{{ url_for('music.youtube_search') }}" class="btn btn-primary">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <span>Open Music Explorer</span>
+                    </a>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- RIGHT SIDEBAR COLUMN (Playlists, Recent Played, Stats Card) -->
+        <div class="dash-side-col">
+            
+            <!-- Widget 1: Your Playlists (Inspired by Notee - Image 1) -->
+            <div class="side-widget-card">
+                <div class="side-widget-header">
+                    <h3 class="side-widget-title">Your playlists</h3>
+                    <a href="{{ url_for('playlists.index') }}" class="side-widget-link">See all &rarr;</a>
+                </div>
+
+                <div class="side-playlists-list">
+                    {% if playlists and playlists|length > 0 %}
+                        {% for pl in playlists[:4] %}
+                        <div class="side-playlist-item" onclick="navigateTo('{{ url_for('playlists.view_playlist', playlist_id=pl.id) }}')">
+                            <div class="side-playlist-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                                </svg>
+                            </div>
+                            <div class="side-playlist-meta">
+                                <h4 class="side-playlist-name">{{ pl.name }}</h4>
+                                <span class="side-playlist-count">{{ pl.song_count or 0 }} track{% if pl.song_count != 1 %}s{% endif %} &bull; Playlist</span>
+                            </div>
+                            <button class="btn-side-quick-play" title="View Playlist">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                </svg>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="side-empty-box">
+                            <p>No playlists yet.</p>
+                            <button class="btn btn-sm btn-secondary" onclick="openCreatePlaylistModal()" style="margin-top: 8px;">+ Create Playlist</button>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Widget 2: Recently Played Quick Plays (Inspired by Notee - Image 1) -->
+            <div class="side-widget-card" style="margin-top: 20px;">
+                <div class="side-widget-header">
+                    <h3 class="side-widget-title">Recently played</h3>
+                    <a href="{{ url_for('music.songs') }}" class="side-widget-link">See all &rarr;</a>
+                </div>
+
+                <div class="side-recents-list">
+                    {% if recent_songs and recent_songs|length > 0 %}
+                        {% for r_song in recent_songs[:5] %}
+                        <div class="side-recent-item track-row" data-song-id="{{ r_song.id }}" data-song-title="{{ r_song.title }}" data-song-artist="{{ r_song.artist }}" data-cover-url="{{ url_for('music.song_cover', song_id=r_song.id) }}" data-audio-url="{{ url_for('music.stream_song', song_id=r_song.id) }}" data-song-lyrics="{{ r_song.lyrics or '' }}">
+                            <img src="{{ url_for('music.song_cover', song_id=r_song.id) }}" alt="" class="side-recent-art" onerror="this.src='{{ url_for('static', filename='images/default-cover.svg') }}'">
+                            <div class="side-recent-meta">
+                                <h4 class="side-recent-title" title="{{ r_song.title }}">{{ r_song.title }}</h4>
+                                <span class="side-recent-artist">{{ r_song.artist or 'Unknown Artist' }}</span>
+                            </div>
+                            <button class="side-recent-play-btn" onclick="playSongFromElement(this.closest('.side-recent-item'))" aria-label="Play {{ r_song.title }}">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                </svg>
+                            </button>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="side-empty-box">
+                            <p>Your recent listening history will appear here.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Widget 3: Soundstage Stat Card "Make Every Beat Count" (Inspired by Muify - Image 2) -->
+            <div class="side-stat-promo-card" style="margin-top: 20px;">
+                <div class="side-promo-content">
+                    <h3 class="side-promo-title">Make Every Beat Count</h3>
+                    <p class="side-promo-desc">Lossless 320kbps audio, synced dynamic lyrics, and instant streaming.</p>
+                    <a href="{{ url_for('music.youtube_search') }}" class="btn-promo-action">Discover Music</a>
+                </div>
+
+                <!-- Mini Stats 3-Col Bar -->
+                <div class="side-promo-stats-grid">
+                    <div class="stat-col">
+                        <span class="stat-num">{{ recent_songs|length }}</span>
+                        <span class="stat-lbl">Recent</span>
+                    </div>
+                    <div class="stat-col">
+                        <span class="stat-num">{{ playlists|length }}</span>
+                        <span class="stat-lbl">Playlists</span>
+                    </div>
+                    <div class="stat-col">
+                        <span class="stat-num">{{ trending_songs|length }}</span>
+                        <span class="stat-lbl">In Library</span>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+<script>
+    function filterCategory(btn, cat) {
+        document.querySelectorAll('.dash-pill').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        if (cat === 'music' || cat === 'new') {
+            window.showToast(`Showing ${cat === 'new' ? 'New Releases' : 'Music Tracks'}`, 'info', 1500);
+        } else if (cat === 'podcasts' || cat === 'audiobooks') {
+            window.showToast(`Browsing ${cat} catalog`, 'info', 1500);
+        }
+    }
+</script>
+{% endblock %}

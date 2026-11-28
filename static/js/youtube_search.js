@@ -90,10 +90,10 @@ function handleYoutubeSearch(e) {
 function clearSearch() {
     const input = document.getElementById('ytSearchInput');
     const clearBtn = document.getElementById('btnYtClear');
-    const resultsSec = document.getElementById('ytResultsSection');
+    const resultsSec = document.getElementById('ytResultsSection') || document.getElementById('ytResultsContainer');
     const browseSec = document.getElementById('ytBrowseSection');
-    const errorSec = document.getElementById('ytErrorSection');
-    const loadingSec = document.getElementById('ytLoadingSection');
+    const errorSec = document.getElementById('ytErrorSection') || document.getElementById('ytEmptyState');
+    const loadingSec = document.getElementById('ytLoadingSection') || document.getElementById('ytLoadingState');
 
     if (input) {
         input.value = '';
@@ -128,9 +128,9 @@ async function executeSearch(query) {
     currentYtQuery = cleanQuery;
 
     const browseSec = document.getElementById('ytBrowseSection');
-    const loadingSec = document.getElementById('ytLoadingSection');
-    const errorSec = document.getElementById('ytErrorSection');
-    const resultsSec = document.getElementById('ytResultsSection');
+    const loadingSec = document.getElementById('ytLoadingSection') || document.getElementById('ytLoadingState');
+    const errorSec = document.getElementById('ytErrorSection') || document.getElementById('ytEmptyState');
+    const resultsSec = document.getElementById('ytResultsSection') || document.getElementById('ytResultsContainer');
     const searchBtn = document.getElementById('btnYtSearchSubmit');
 
     if (browseSec) browseSec.style.display = 'none';
@@ -181,10 +181,13 @@ async function executeSearch(query) {
 }
 
 function showSearchError(message) {
-    const errorSec = document.getElementById('ytErrorSection');
+    const errorSec = document.getElementById('ytErrorSection') || document.getElementById('ytEmptyState');
     const errorMsgEl = document.getElementById('ytErrorMessage');
     if (errorMsgEl) errorMsgEl.textContent = message;
-    if (errorSec) errorSec.style.display = 'flex';
+    if (errorSec) {
+        errorSec.style.display = 'block';
+        errorSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 }
 
 function escapeHtml(str) {
@@ -199,10 +202,12 @@ function escapeHtml(str) {
  * with strictly square-format thumbnails, play actions, and playlist addition.
  */
 function renderSpotifyResults(query, tracks) {
-    const queryDisplay = document.getElementById('ytDisplayQuery');
-    if (queryDisplay) queryDisplay.textContent = query;
+    const queryDisplay = document.getElementById('ytDisplayQuery') || document.getElementById('ytResultsHeading');
+    if (queryDisplay) queryDisplay.textContent = `Search Results for "${query}"`;
+    const countDisplay = document.getElementById('ytResultsCount');
+    if (countDisplay) countDisplay.textContent = `Found ${tracks.length} track${tracks.length === 1 ? '' : 's'}`;
 
-    const tableBody = document.getElementById('ytTracksTableBody');
+    const tableBody = document.getElementById('ytTracksTableBody') || document.getElementById('ytResultsTableBody');
     if (tableBody) {
         tableBody.innerHTML = '';
         tracks.forEach((track, idx) => {
@@ -261,7 +266,7 @@ function renderSpotifyResults(query, tracks) {
                 </td>
                 <td style="text-align: right;">
                     <button type="button" class="btn btn-sm btn-glass playlist-add-btn" id="btnAddRow-${escapeHtml(track.id)}" 
-                            onclick="event.stopPropagation(); openAddToPlaylistModal('${escapeHtml(track.id)}')" 
+                            onclick="event.stopPropagation(); openYtAddToPlaylistModal('${escapeHtml(track.id)}')" 
                             style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; font-size: 0.82rem; border-radius: var(--radius-pill); white-space: nowrap;">
                         <svg class="save-icon-plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -373,6 +378,7 @@ async function prefetchTopRecommendation(topResult, searchId, attempt = 0) {
  */
 function getPlayer() {
     if (window.playerInstance) return window.playerInstance;
+    if (window.hybridPlayer) return window.hybridPlayer;
     if (typeof window.initGlobalPlayer === 'function') {
         const p = window.initGlobalPlayer();
         if (p) return p;
@@ -380,7 +386,7 @@ function getPlayer() {
     if (typeof HybridPlayer !== 'undefined') {
         const audio = document.getElementById('globalAudioPlayer');
         if (audio) {
-            window.playerInstance = new HybridPlayer();
+            window.playerInstance = window.hybridPlayer = new HybridPlayer();
             return window.playerInstance;
         }
     }
@@ -397,6 +403,9 @@ async function playLiveTrack(trackId) {
     if (!player) {
         showToast('Audio player could not be initialized. Please refresh the page.', 'error');
         return;
+    }
+    if (typeof player.unlockAudio === 'function') {
+        player.unlockAudio();
     }
 
     const track = currentYtResults.find(t => t.id === trackId);
@@ -829,7 +838,7 @@ function markSiblingButtonsSaved(trackId) {
 
 let currentTrackForPlaylist = null;
 
-function openAddToPlaylistModal(trackId) {
+function openYtAddToPlaylistModal(trackId) {
     const track = currentYtResults.find(t => t.id === trackId);
     if (!track) return;
     currentTrackForPlaylist = track;
@@ -851,7 +860,7 @@ function openAddToPlaylistModal(trackId) {
     }
 }
 
-function closeAddToPlaylistModal() {
+function closeYtAddToPlaylistModal() {
     const modal = document.getElementById('addToPlaylistModal');
     if (modal) {
         modal.style.display = 'none';
@@ -935,16 +944,25 @@ async function createAndAddToPlaylist() {
     }
 }
 
+function playAllSearchResults() {
+    if (currentYtResults && currentYtResults.length > 0) {
+        playLiveTrack(currentYtResults[0].id);
+    } else {
+        showToast('No search results to play.', 'warning');
+    }
+}
+
 // Global exposure & lifecycle listeners
 window.initYoutubeSearch = initYoutubeSearch;
 window.handleYoutubeSearch = handleYoutubeSearch;
 window.clearSearch = clearSearch;
 window.triggerGenreSearch = triggerGenreSearch;
 window.playLiveTrack = playLiveTrack;
+window.playAllSearchResults = playAllSearchResults;
 window.saveYoutubeTrack = saveYoutubeTrack;
 window.syncLivePlayingButtons = syncLivePlayingButtons;
-window.openAddToPlaylistModal = openAddToPlaylistModal;
-window.closeAddToPlaylistModal = closeAddToPlaylistModal;
+window.openYtAddToPlaylistModal = openYtAddToPlaylistModal;
+window.closeYtAddToPlaylistModal = closeYtAddToPlaylistModal;
 window.selectPlaylistForSong = selectPlaylistForSong;
 window.createAndAddToPlaylist = createAndAddToPlaylist;
 

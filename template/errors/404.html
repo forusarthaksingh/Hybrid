@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}404 - Page Not Found{% endblock %}
+
+{% block content %}
+<div style="display: flex; align-items: center; justify-content: center; min-height: 50vh; text-align: center;">
+    <div class="bento-card" style="max-width: 500px; padding: 40px; align-items: center;">
+        <span class="badge badge-default" style="font-size: 1.1rem; padding: 6px 16px; margin-bottom: 16px;">404</span>
+        <h1 style="font-size: 1.8rem; font-weight: 800; margin-bottom: 8px;">Page Not Found</h1>
+        <p style="color: var(--text-muted); margin-bottom: 24px;">{{ error_message or "The page or song track you are looking for does not exist or has been moved." }}</p>
+        <div style="display: flex; gap: 12px;">
+            <a href="{{ url_for('music.home') }}" class="btn btn-primary">Return Home</a>
+            <a href="{{ url_for('music.youtube_search') }}" class="btn btn-secondary">Search Songs</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

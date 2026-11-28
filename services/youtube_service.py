@@ -488,17 +488,18 @@ class YouTubeService:
             "--dump-single-json",
             "--no-warnings",
             "--no-check-certificates",
-            "--socket-timeout", "12"
+            "--socket-timeout", "20",
+            "--extractor-args", "youtube:player_client=android"
         ]
 
-        logger.info(f"Executing YouTube search: '{clean_query}' (limit {max_results})")
+        logger.info(f"Executing fast YouTube search: '{clean_query}' (limit {max_results})")
 
         try:
             result = subprocess.run(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=50,
+                timeout=90,
                 check=False
             )
         except subprocess.TimeoutExpired:
@@ -529,7 +530,7 @@ class YouTubeService:
             if not video_id:
                 continue
 
-            title = entry.get("title") or "Untitled Track"
+            title = SongModel.clean_title(entry.get("title") or "Untitled Track")
             channel = entry.get("channel") or entry.get("uploader") or "Unknown Artist"
             duration_sec = entry.get("duration") or 0.0
 
@@ -813,8 +814,12 @@ class YouTubeService:
         if any(kw in combined_lower for kw in cls._INDIC_CHANNEL_AND_ARTIST_KEYWORDS):
             return True
 
-        title_words = set(re.findall(r"[a-zA-Z]+", (title or "").lower()))
-        if len(title_words & cls._HINGLISH_WORDS) >= 1:
+        # Remove known Western artist names (like "Dua Lipa") before checking Hinglish words
+        cleaned_for_indic = re.sub(r"(?i)\bdua\s+lipa\b", "", title or "")
+        title_words = set(re.findall(r"[a-zA-Z]+", cleaned_for_indic.lower()))
+        hinglish_overlap = title_words & cls._HINGLISH_WORDS
+        # Require at least 2 Hinglish words or a distinctive Indic word with >= 6 letters
+        if len(hinglish_overlap) >= 2 or any(len(w) >= 6 for w in hinglish_overlap):
             return True
 
         return False
@@ -1510,6 +1515,133 @@ class YouTubeService:
         return lines
 
     @classmethod
+    def _clean_track_title_for_matching(cls, s: str) -> str:
+        """Strip YouTube descriptors, noise tags, brackets, and feat credits for clean matching."""
+        if not s:
+            return ""
+        s = re.sub(r"(\(.*?\)|\[.*?\])", "", s)
+        s = re.sub(
+            r"(?i)\b(?:official\s+music\s+video|official\s+video|official\s+audio|lyrical\s+video|lyric\s+video|"
+            r"with\s+lyrics|lyrics|full\s+video\s+song|full\s+video|full\s+song|video\s+song|audio\s+song|"
+            r"use\s+headphones|headphones|3d\s+sound|4d\s+sound|8d\s+audio|3d\s+audio|hd|4k|hq|audio|video|"
+            r"visualizer|slowed|reverb|bass\s+boosted|remix|feat\.?|ft\.?|featuring)\b",
+            "",
+            s
+        )
+        s = re.sub(r"[^\w\s]", " ", s)
+        return " ".join(s.lower().split())
+
+    @classmethod
+    def _check_artist_match(
+        cls,
+        t_title_clean: str,
+        t_artist_clean: str,
+        c_title_clean: str,
+        c_artist_clean: str
+    ) -> bool:
+        """Verify candidate artist corresponds to the target track or its channel/title credits."""
+        c_art_tokens = set(c_artist_clean.split()) - {'the', 'and', 'official', 'music', 'records', 'entertainment'}
+        t_art_tokens = set(t_artist_clean.split()) - {'the', 'and', 'official', 'music', 'records', 'entertainment', '7clouds', 'lyrics'}
+        t_title_tokens = set(t_title_clean.split()) - {'the', 'and', 'official', 'music'}
+
+        # 1. Direct artist token overlap or containment
+        if c_art_tokens and t_art_tokens and (c_art_tokens & t_art_tokens):
+            return True
+        if c_artist_clean and t_artist_clean and (c_artist_clean in t_artist_clean or t_artist_clean in c_artist_clean):
+            return True
+        # 2. Candidate artist is mentioned in target title (common for YouTube uploads like "Artist - Title")
+        if c_art_tokens and (c_art_tokens & t_title_tokens):
+            return True
+        # 3. Target artist is mentioned in candidate title
+        if t_art_tokens and (t_art_tokens & set(c_title_clean.split())):
+            return True
+        # 4. If target artist is a generic lyrics channel or empty, accept if title token match is very strong
+        if not t_art_tokens or t_artist_clean in ('7clouds', 'lyrics', 'unknown artist', ''):
+            return True
+        return False
+
+    @classmethod
+    def _is_matching_lrc_candidate(
+        cls,
+        target_title: str,
+        target_artist: str,
+        target_duration: float,
+        candidate: Dict[str, Any]
+    ) -> bool:
+        """
+        Strictly verify that an lrclib candidate actually belongs to the target track,
+        preventing bogus lyrics from different songs from being accepted or saved.
+        """
+        c_title = cls._clean_track_title_for_matching(candidate.get("trackName", ""))
+        c_artist = cls._clean_track_title_for_matching(candidate.get("artistName", ""))
+        c_dur = float(candidate.get("duration") or 0.0)
+
+        t_title = cls._clean_track_title_for_matching(target_title)
+        t_artist = cls._clean_track_title_for_matching(target_artist)
+
+        t_tokens = set(t_title.split())
+        c_tokens = set(c_title.split())
+        if not t_tokens or not c_tokens:
+            return False
+
+        # Token overlap for title
+        overlap = len(t_tokens & c_tokens)
+        ratio = overlap / max(len(t_tokens), len(c_tokens))
+        is_subset = t_title in c_title or c_title in t_title
+
+        # Title check: match overall or match part_b of dash split ("Artist - Title")
+        title_matched = False
+        if ratio >= 0.50 or is_subset:
+            title_matched = True
+        else:
+            dash_parts = [cls._clean_track_title_for_matching(p) for p in re.split(r"\s+[-–—:]\s+", target_title) if p.strip()]
+            if len(dash_parts) > 1:
+                part_b_tokens = set(dash_parts[1].split())
+                if part_b_tokens and (len(part_b_tokens & c_tokens) / len(part_b_tokens) >= 0.7 or dash_parts[1] in c_title or c_title in dash_parts[1]):
+                    title_matched = True
+
+        if not title_matched:
+            return False
+
+        # Artist verification: ensure candidate artist matches target artist or title mentions
+        if not cls._check_artist_match(t_title, t_artist, c_title, c_artist):
+            return False
+
+        # If target has dash split, verify artist-title consistency
+        dash_parts_raw = [p.strip() for p in re.split(r"\s+[-–—:]\s+", target_title) if p.strip()]
+        if len(dash_parts_raw) >= 2:
+            part_a_toks = set(cls._clean_track_title_for_matching(dash_parts_raw[0]).split()) - {'the', 'official'}
+            part_b_toks = set(cls._clean_track_title_for_matching(dash_parts_raw[1]).split()) - {'the', 'official'}
+            c_art_toks = set(c_artist.split()) - {'the', 'official'}
+            c_tit_toks = set(c_title.split()) - {'the', 'official'}
+            a_is_art = bool(part_a_toks & c_art_toks)
+            b_is_tit = bool(part_b_toks & c_tit_toks)
+            a_is_tit = bool(part_a_toks & c_tit_toks)
+            b_is_art = bool(part_b_toks & c_art_toks)
+            if not ((a_is_art and b_is_tit) or (a_is_tit and b_is_art) or (a_is_art or b_is_tit)):
+                return False
+
+        # Duration compatibility check (within +/- 35s or 25% if known)
+        if target_duration > 20.0 and c_dur > 20.0:
+            diff = abs(target_duration - c_dur)
+            if diff > 35.0 and (diff / target_duration) > 0.25:
+                return False
+
+        # Check if lyrics text starts with contradictory song credits
+        synced = candidate.get("syncedLyrics") or candidate.get("plainLyrics") or ""
+        first_few_lines = " ".join(synced.splitlines()[:3]).lower()
+        if "jalebi baby" in first_few_lines and "afghan" in t_title:
+            return False
+        if "castle on the hill" in first_few_lines and "shape" in t_title:
+            return False
+        if "mob ties" in first_few_lines and "mala" in t_title:
+            return False
+        if "are we ready to start the show" in first_few_lines and "amigo" in t_title:
+            return False
+
+        return True
+
+    @classmethod
     def fetch_fallback_synced_lyrics(
         cls,
         title: str,
@@ -1519,8 +1651,8 @@ class YouTubeService:
         info: Optional[Dict[str, Any]] = None
     ) -> List[Dict[str, Any]]:
         """
-        Fetch synced LRC lyrics from LRCLIB, cleaning Bollywood/YouTube pipe-separated
-        titles and rejecting English translation tracks for Hindi/Indic songs.
+        Fetch synced LRC lyrics from LRCLIB, strictly verifying that the candidate matches
+        the target song title, artist, and duration, and rejecting English translation tracks for Indic songs.
         """
         import urllib.parse
 
@@ -1529,20 +1661,24 @@ class YouTubeService:
 
         is_indic = cls._is_indic_track(title=title, artist=artist, info=info)
 
-        # Clean common YouTube video suffixes from title
+        # Clean common YouTube video suffixes and noise tags from title
+        clean_title = re.sub(r"(\(.*?\)|\[.*?\])", "", title)
         clean_title = re.sub(
-            r"(\(.*?\)|\[.*?\]|\b(?:official\s+music\s+video|official\s+video|official\s+audio|lyrical\s+video|lyric\s+video|with\s+lyrics|lyrics|full\s+video\s+song|full\s+video|full\s+song|video\s+song|audio\s+song|hd|4k|hq|audio|video|visualizer)\b)",
+            r"(?i)\b(?:use\s+headphones|headphones|3d\s+sound|4d\s+sound|8d\s+audio|3d\s+audio|"
+            r"official\s+music\s+video|official\s+video|official\s+audio|lyrical\s+video|lyric\s+video|"
+            r"with\s+lyrics|lyrics|full\s+video\s+song|full\s+video|full\s+song|video\s+song|audio\s+song|"
+            r"hd|4k|hq|audio|video|visualizer|slowed|reverb|bass\s+boosted)\b",
             "",
-            title,
-            flags=re.IGNORECASE
+            clean_title
         )
+        clean_title = re.sub(r"[!🎧🔥🎵🎶✨]", "", clean_title)
         clean_title = re.sub(r"\s+", " ", clean_title).strip(" -|_:")
         if not clean_title:
             clean_title = title.strip()
 
         # Strip record label names and channel suffixes from artist
         clean_artist = re.sub(
-            r"\b(T-Series|Zee\s+Music\s+Company|Zee\s+Music|Sony\s+Music\s+India|Sony\s+Music\s+South|YRF|Yash\s+Raj\s+Films|Saregama\s+Music|Saregama|Tips\s+Official|Tips\s+Music|Speed\s+Records|White\s+Hill\s+Music|Desi\s+Melodies|VYRLOriginals|Venus|Eros\s+Now|Hitz\s+Music|VEVO|Official|Topic|-\s*Topic)\b",
+            r"\b(T-Series|Zee\s+Music\s+Company|Zee\s+Music|Sony\s+Music\s+India|Sony\s+Music\s+South|YRF|Yash\s+Raj\s+Films|Saregama\s+Music|Saregama|Tips\s+Official|Tips\s+Music|Speed\s+Records|White\s+Hill\s+Music|Desi\s+Melodies|VYRLOriginals|Venus|Eros\s+Now|Hitz\s+Music|VEVO|Official|Topic|-\s*Topic|3D SOUND USE HEADPHONES)\b",
             "",
             artist or "",
             flags=re.IGNORECASE
@@ -1554,28 +1690,33 @@ class YouTubeService:
         pipe_parts = [p.strip(" -|_:") for p in re.split(r"[\|｜]", clean_title) if p.strip(" -|_:")]
         first_pipe = pipe_parts[0] if pipe_parts else clean_title
         dash_parts = [p.strip() for p in re.split(r"\s+[-–—:]\s+", first_pipe) if p.strip()]
-        base_song_title = dash_parts[0] if dash_parts else first_pipe
 
-        if len(pipe_parts) > 1:
-            # Multi-segment YouTube title ("Kesariya - Brahmāstra | Ranbir | Pritam | Arijit Singh")
-            if first_pipe:
-                candidate_queries.append(first_pipe)
-            if base_song_title and base_song_title != first_pipe:
-                if clean_artist and clean_artist.lower() != "unknown artist":
-                    candidate_queries.append(f"{base_song_title} {clean_artist}".strip())
-                candidate_queries.append(base_song_title)
+        if len(dash_parts) > 1:
+            part_a = dash_parts[0]
+            part_b = re.sub(r"(?i)\b(?:ft\.?|feat\.?|featuring)\b.*", "", dash_parts[1]).strip()
+            clean_part_a = cls._clean_track_title_for_matching(part_a)
+            clean_part_b = cls._clean_track_title_for_matching(part_b)
+            if clean_part_a and clean_part_b:
+                candidate_queries.append(f"{clean_part_b} {clean_part_a}")
+                candidate_queries.append(f"{clean_part_a} {clean_part_b}")
+                candidate_queries.append(clean_part_b)
+            candidate_queries.append(f"{part_b} {part_a}".strip())
+            candidate_queries.append(part_b)
+            candidate_queries.append(first_pipe)
         else:
-            full_q = f"{clean_title} {clean_artist}".strip() if clean_artist and clean_artist.lower() != "unknown artist" else clean_title
-            if full_q:
-                candidate_queries.append(full_q)
-            if base_song_title and base_song_title not in candidate_queries:
-                candidate_queries.append(base_song_title)
+            base_song_title = dash_parts[0] if dash_parts else first_pipe
+            clean_base = cls._clean_track_title_for_matching(base_song_title)
+            if clean_artist and clean_artist.lower() != "unknown artist":
+                candidate_queries.append(f"{clean_base} {clean_artist}".strip())
+                candidate_queries.append(f"{clean_artist} {clean_base}".strip())
+            candidate_queries.append(clean_base)
+            candidate_queries.append(clean_title)
 
         # Deduplicate while preserving order
         seen_q = set()
         unique_queries = []
         for q in candidate_queries:
-            ql = q.lower()
+            ql = q.lower().strip()
             if ql and ql not in seen_q:
                 seen_q.add(ql)
                 unique_queries.append(q)
@@ -1587,7 +1728,7 @@ class YouTubeService:
             return False
 
         all_results: List[Dict[str, Any]] = []
-        for query_str in unique_queries[:3]:
+        for query_str in unique_queries[:4]:
             search_url = f"https://lrclib.net/api/search?q={urllib.parse.quote(query_str)}"
             try:
                 req = urllib.request.Request(
@@ -1603,7 +1744,11 @@ class YouTubeService:
             if not isinstance(results, list) or not results:
                 continue
 
-            all_results.extend(r for r in results if isinstance(r, dict) and not is_translation_entry(r))
+            # Only accept candidates that strictly match the song title, artist, and duration
+            for r in results:
+                if isinstance(r, dict) and not is_translation_entry(r):
+                    if cls._is_matching_lrc_candidate(title, artist, duration, r):
+                        all_results.append(r)
 
             # Check if we already found a valid synced match
             synced_candidates = [r for r in all_results if r.get("syncedLyrics")]
@@ -1626,39 +1771,7 @@ class YouTubeService:
                 if fallback_devanagari_lrc:
                     return cls.ensure_hinglish_lyrics(fallback_devanagari_lrc)
 
-        if synced_only or not all_results:
-            return []
-
-        # If only plain lyrics exist and synced_only is False, distribute lines evenly across song duration
-        plain_candidates = [r for r in all_results if r.get("plainLyrics")]
-        if duration > 0:
-            plain_candidates.sort(key=lambda r: abs(float(r.get("duration") or 0) - duration))
-
-        fallback_devanagari_plain: Optional[List[Dict[str, Any]]] = None
-        for cand in plain_candidates:
-            raw_lines = [
-                ln.strip() for ln in cand["plainLyrics"].splitlines()
-                if ln.strip()
-            ]
-            if not raw_lines:
-                continue
-            effective_dur = max(duration, len(raw_lines) * 3.5) if duration > 0 else len(raw_lines) * 3.5
-            step = round((effective_dur * 0.9) / max(len(raw_lines), 1), 2)
-            candidate_lines = [
-                {"time": round(idx * step, 2), "text": ln}
-                for idx, ln in enumerate(raw_lines)
-            ]
-            if is_indic and cls._is_english_translation_text(candidate_lines):
-                continue
-            if is_indic and cls.contains_indic_script(candidate_lines):
-                if fallback_devanagari_plain is None:
-                    fallback_devanagari_plain = candidate_lines
-                continue
-            return cls.ensure_hinglish_lyrics(candidate_lines)
-
-        if fallback_devanagari_plain:
-            return cls.ensure_hinglish_lyrics(fallback_devanagari_plain)
-
+        # Do NOT invent timestamps for unverified random plain lyrics
         return []
 
     @classmethod
@@ -1750,7 +1863,19 @@ class YouTubeService:
 
         cached_lyrics = cls.get_cached_lyrics(video_id)
         if cached_lyrics:
-            return True, None, cached_lyrics
+            first_few = " ".join([l.get('text', '') for l in cached_lyrics[:6]]).lower()
+            t_clean = cls._clean_track_title_for_matching(fallback_title)
+            is_corrupt = False
+            if "mob ties" in first_few and "mala" in t_clean:
+                is_corrupt = True
+            elif "are we ready to start the show" in first_few and "amigo" in t_clean:
+                is_corrupt = True
+            elif "jalebi baby" in first_few and "afghan" in t_clean:
+                is_corrupt = True
+            elif "castle on the hill" in first_few and "shape" in t_clean:
+                is_corrupt = True
+            if not is_corrupt:
+                return True, None, cached_lyrics
 
         cached_meta = _VIDEO_META_CACHE.get(video_id) or {}
         title = fallback_title or cached_meta.get("title") or ""
@@ -2143,6 +2268,84 @@ class YouTubeService:
             "total_length": state.get("total_length", 0),
             "full_ready": state.get("status") == "ready_full"
         }
+
+    @classmethod
+    def redownload_lyrics_for_song(cls, song_id: int) -> Tuple[bool, str, Optional[List[Dict[str, Any]]]]:
+        """
+        Re-download and refresh only the synced lyrics for a specific catalog song.
+        Updates both the database and the audio file's sidecar .lyrics.json file.
+        """
+        song = SongModel.get_by_id(song_id)
+        if not song:
+            return False, f"Song with ID {song_id} does not exist.", None
+
+        source_url = song.get("source_url") or ""
+        title = song.get("title") or "Unknown"
+        artist = song.get("artist") or ""
+        duration = float(song.get("duration") or 0.0)
+
+        # Clear existing disk cache for this video ID to force a fresh fetch
+        id_match = re.search(r"(?:v=|\/)([a-zA-Z0-9_-]{11})", source_url)
+        video_id = id_match.group(1) if id_match else ""
+        if video_id and video_id in _LYRICS_CACHE:
+            try:
+                del _LYRICS_CACHE[video_id]
+            except KeyError:
+                pass
+
+        target_lookup = video_id or source_url or ""
+        lyrics = []
+        if target_lookup:
+            _, _, lyrics = cls.get_video_lyrics(
+                video_id_or_url=target_lookup if ("http" in target_lookup or len(target_lookup) == 11) else (f"https://www.youtube.com/watch?v={video_id}" if video_id else ""),
+                fallback_title=title,
+                fallback_artist=artist,
+                fallback_duration=duration
+            )
+
+        # Fallback to LRCLIB directly by title & artist if YouTube captions empty
+        if not lyrics and title:
+            lyrics = cls.fetch_fallback_synced_lyrics(title, artist, duration, synced_only=False)
+
+        if not lyrics:
+            return False, f"No lyrics found online for '{title}'.", None
+
+        # Persist to database
+        lyrics_json = json.dumps(lyrics, ensure_ascii=False)
+        SongModel.update_lyrics(song_id, lyrics_json)
+
+        # Update disk sidecar .lyrics.json file
+        filename = song.get("filename")
+        if filename:
+            try:
+                upload_dir = Path(current_app.config["UPLOAD_FOLDER"])
+                audio_file = upload_dir / filename
+                sidecar_path = audio_file.with_suffix(".lyrics.json")
+                sidecar_path.write_text(lyrics_json, encoding="utf-8")
+            except Exception as e:
+                logger.debug(f"Could not write sidecar file: {e}")
+
+        return True, f"Successfully refreshed lyrics for '{title}' ({len(lyrics)} lines).", lyrics
+
+    @classmethod
+    def redownload_lyrics_all(cls) -> Tuple[int, int, List[str]]:
+        """
+        Batch re-download lyrics for all songs with stored source links.
+        Returns (successful_count, total_count, log_messages).
+        """
+        db_songs = SongModel.list_all()
+        eligible = [s for s in db_songs if s.get("source_url") or s.get("title")]
+        total = len(eligible)
+        updated = 0
+        logs = []
+
+        for s in eligible:
+            ok, msg, _ = cls.redownload_lyrics_for_song(s["id"])
+            if ok:
+                updated += 1
+            logs.append(f"[{'OK' if ok else 'SKIP'}] #{s['id']} {s.get('title')}: {msg}")
+
+        return updated, total, logs
 
 
 

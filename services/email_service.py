@@ -8,8 +8,9 @@ import smtplib
 import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import parseaddr, formatdate, make_msgid
 from typing import Tuple, Optional, Dict, Any, List
-from flask import current_app
+from flask import current_app, request, has_request_context
 
 logger = logging.getLogger("hybrid.email")
 
@@ -94,7 +95,8 @@ class EmailService:
                     server.starttls()
 
             server.login(username, password)
-            server.sendmail(sender, [to_email], msg.as_string())
+            envelope_sender = parseaddr(sender)[1] or username or sender
+            server.sendmail(envelope_sender, [to_email], msg.as_string())
             server.quit()
 
             logger.info(f"Email successfully delivered to {to_email} via {server_host}:{server_port}")
@@ -293,3 +295,24 @@ Hybrid Music Team
 </html>
 """
         return cls.send_email(user_email, subject, html_content, text_content)
+
+    @classmethod
+    def send_password_reset_email(
+        cls,
+        to_email: str,
+        username: str,
+        reset_url: str
+    ) -> Tuple[bool, Optional[str]]:
+        """
+        Convenience wrapper to dispatch a password reset email for API consumers and the mobile client.
+        """
+        user_dict = {
+            "email": to_email,
+            "username": username,
+            "name": username
+        }
+        return cls.send_password_reset_and_magic_login_email(
+            user=user_dict,
+            reset_url=reset_url,
+            magic_login_url=reset_url
+        )

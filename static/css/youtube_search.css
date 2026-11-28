@@ -147,27 +147,40 @@
     cursor: pointer;
     position: relative;
     overflow: hidden;
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--spatial-shadow-sm);
-    transition: var(--trans-bounce);
+    background: linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
 .vibe-card:hover {
     transform: translateY(-5px) scale(1.03);
-    box-shadow: var(--spatial-shadow-lg);
-    border-color: rgba(255, 255, 255, 0.3);
+    box-shadow: 0 16px 35px -8px rgba(139, 92, 246, 0.35);
+    border-color: rgba(255, 255, 255, 0.35);
 }
 
-.vibe-synthwave {
-    background: linear-gradient(135deg, #7000ff 0%, #ff007f 100%);
+.vibe-synthwave, .genre-synthwave {
+    background: linear-gradient(135deg, #7000FF 0%, #EC4899 100%) !important;
 }
 
-.vibe-lofi {
-    background: linear-gradient(135deg, #10b981 0%, #0284c7 100%);
+.vibe-lofi, .genre-chill {
+    background: linear-gradient(135deg, #059669 0%, #0284C7 100%) !important;
 }
 
-.vibe-edm {
-    background: linear-gradient(135deg, #4f46e5 0%, #9333ea 100%);
+.vibe-edm, .genre-edm {
+    background: linear-gradient(135deg, #4F46E5 0%, #9333EA 100%) !important;
+}
+
+.vibe-pop, .genre-pop {
+    background: linear-gradient(135deg, #DB2777 0%, #F43F5E 100%) !important;
+}
+
+.vibe-rock, .genre-rock {
+    background: linear-gradient(135deg, #D97706 0%, #DC2626 100%) !important;
+}
+
+.vibe-ambient, .genre-ambient {
+    background: linear-gradient(135deg, #2563EB 0%, #4338CA 100%) !important;
 }
 
 .vibe-card-inner {

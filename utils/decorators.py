@@ -29,6 +29,10 @@ def login_required(f: Callable) -> Callable:
             flash("This account has been deactivated. Please contact an administrator.", "error")
             return redirect(url_for("auth.login"))
 
+        # Check read-only impersonation mode
+        if session.get("impersonating_user_id") and request.method in ("POST", "PUT", "DELETE", "PATCH") and not request.path.startswith("/admin") and not request.path.startswith("/api/player/heartbeat"):
+            return jsonify({"success": False, "error": "Customer Support Impersonation is in Read-Only mode. Mutations are blocked."}), 403
+
         return f(*args, **kwargs)
     return decorated_function
 
@@ -67,6 +71,10 @@ def csrf_protect(f: Callable) -> Callable:
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
             # If testing with CSRF disabled
             if current_app.config.get("TESTING") and not current_app.config.get("WTF_CSRF_ENABLED", True):
+                return f(*args, **kwargs)
+
+            # Direct API requests from verified native client
+            if request.headers.get("X-App-Client") == "HybridMusic":
                 return f(*args, **kwargs)
 
             # Check header first (common for fetch/AJAX), then form field

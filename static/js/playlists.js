@@ -159,7 +159,7 @@ async function removeSongFromPlaylist(playlistId, songId) {
 
 // Track reordering in playlist
 async function moveTrackPosition(btn, direction) {
-    const row = btn.closest('.playlist-track-item');
+    const row = btn.closest('.track-row') || btn.closest('.playlist-track-item');
     if (!row) return;
 
     const tbody = row.parentElement;
@@ -178,9 +178,9 @@ async function moveTrackPosition(btn, direction) {
 
     // Gather reordered IDs
     const playlistId = document.getElementById('playlistDetailPage').getAttribute('data-playlist-id');
-    const songIds = Array.from(tbody.querySelectorAll('.playlist-track-item')).map(r => 
+    const songIds = Array.from(tbody.querySelectorAll('.track-row, .playlist-track-item')).map(r => 
         parseInt(r.getAttribute('data-song-id'))
-    );
+    ).filter(id => !isNaN(id));
 
     const res = await fetchWithCsrf(`/api/playlists/${playlistId}/reorder`, {
         method: 'POST',
@@ -190,6 +190,113 @@ async function moveTrackPosition(btn, direction) {
     if (!res.ok || !res.data.success) {
         showToast('Failed to save playlist track order.', 'error');
     }
+}
+
+// Playlist Track Drag & Drop Reordering from Order Section
+function initPlaylistSortable() {
+    const list = document.getElementById('playlistSortableList');
+    if (!list) return;
+
+    let draggedRow = null;
+
+    const rows = list.querySelectorAll('.track-row');
+    rows.forEach(row => {
+        const handle = row.querySelector('.drag-handle');
+        if (handle) {
+            handle.addEventListener('mousedown', () => {
+                row.setAttribute('draggable', 'true');
+            });
+            handle.addEventListener('mouseup', () => {
+                row.setAttribute('draggable', 'false');
+            });
+            handle.addEventListener('mouseleave', () => {
+                if (!draggedRow) row.setAttribute('draggable', 'false');
+            });
+        }
+
+        row.addEventListener('dragstart', (e) => {
+            draggedRow = row;
+            row.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', row.getAttribute('data-song-id') || '');
+        });
+
+        row.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (!draggedRow || draggedRow === row) return;
+            e.dataTransfer.dropEffect = 'move';
+
+            const rect = row.getBoundingClientRect();
+            const midpoint = rect.top + rect.height / 2;
+            const isAfter = e.clientY > midpoint;
+
+            if (isAfter) {
+                row.classList.remove('drag-over-top');
+                row.classList.add('drag-over-bottom');
+                if (row.nextElementSibling !== draggedRow) {
+                    list.insertBefore(draggedRow, row.nextElementSibling);
+                }
+            } else {
+                row.classList.remove('drag-over-bottom');
+                row.classList.add('drag-over-top');
+                if (row !== draggedRow.nextElementSibling) {
+                    list.insertBefore(draggedRow, row);
+                }
+            }
+        });
+
+        row.addEventListener('dragleave', () => {
+            row.classList.remove('drag-over-top', 'drag-over-bottom');
+        });
+
+        row.addEventListener('dragend', async () => {
+            if (!draggedRow) return;
+            draggedRow.classList.remove('dragging');
+            draggedRow.setAttribute('draggable', 'false');
+            
+            list.querySelectorAll('.track-row').forEach(r => {
+                r.classList.remove('drag-over-top', 'drag-over-bottom');
+            });
+
+            draggedRow = null;
+
+            // Renumber rows visually
+            list.querySelectorAll('.track-number').forEach((el, idx) => {
+                el.textContent = idx + 1;
+            });
+
+            // Gather reordered IDs
+            const playlistPage = document.getElementById('playlistDetailPage');
+            if (!playlistPage) return;
+            const playlistId = playlistPage.getAttribute('data-playlist-id');
+            const songIds = Array.from(list.querySelectorAll('.track-row'))
+                .map(r => parseInt(r.getAttribute('data-song-id'), 10))
+                .filter(id => !isNaN(id));
+
+            if (playlistId && songIds.length > 0) {
+                try {
+                    const res = await fetchWithCsrf(`/api/playlists/${playlistId}/reorder`, {
+                        method: 'POST',
+                        body: { song_ids: songIds }
+                    });
+                    if (res && res.ok && res.data && res.data.success) {
+                        showToast('Playlist order updated!', 'success');
+                    } else {
+                        showToast(res?.data?.error || 'Failed to save order.', 'error');
+                    }
+                } catch (err) {
+                    console.error('Error saving playlist order:', err);
+                }
+            }
+        });
+    });
+}
+
+window.initPlaylistSortable = initPlaylistSortable;
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPlaylistSortable);
+} else {
+    initPlaylistSortable();
 }
 
 // Play entire playlist
@@ -222,7 +329,9 @@ function closeAddSongsModal() {
     const modal = document.getElementById('addSongsModal');
     if (modal) {
         modal.classList.remove('show');
-        window.location.reload();
+        if (window.navigateTo) {
+            window.navigateTo(window.location.href, false);
+        }
     }
 }
 

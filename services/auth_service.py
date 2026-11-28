@@ -230,6 +230,7 @@ class AuthService:
         session["is_admin"] = bool(user.get("is_admin", 0))
         session["is_subscribed"] = bool(user.get("is_subscribed", 0))
         session["is_active"] = bool(user.get("is_active", 1))
+        session["session_version"] = user.get("session_version", 1)
         session.permanent = bool(remember_me)
         # Generate new CSRF token for the authenticated session
         generate_csrf_token()
