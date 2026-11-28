@@ -33,7 +33,8 @@ class PlaylistModel:
 
     @staticmethod
     def list_by_user(user_id: int) -> List[Dict[str, Any]]:
-        """List all playlists belonging to a specific user."""
+        """List all playlists belonging to a specific user, with Favourites at the top."""
+        PlaylistModel.get_or_create_favourites(user_id)
         db = get_db()
         cursor = db.cursor()
         cursor.execute(
@@ -46,12 +47,58 @@ class PlaylistModel:
             LEFT JOIN songs s ON s.id = ps.song_id
             WHERE p.user_id = ?
             GROUP BY p.id
-            ORDER BY p.updated_at DESC;
+            ORDER BY CASE WHEN LOWER(p.name) IN ('favourites', 'favorites') THEN 0 ELSE 1 END, p.updated_at DESC;
             """,
             (user_id,)
         )
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+    @staticmethod
+    def get_or_create_favourites(user_id: int) -> int:
+        """Fetch or automatically create the default 'Favourites' playlist for a user."""
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute(
+            "SELECT id FROM playlists WHERE user_id = ? AND LOWER(name) IN ('favourites', 'favorites') LIMIT 1;",
+            (user_id,)
+        )
+        row = cursor.fetchone()
+        if row:
+            return row["id"]
+
+        cursor.execute(
+            "INSERT INTO playlists (user_id, name, created_at, updated_at, play_count) VALUES (?, 'Favourites', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 0);",
+            (user_id,)
+        )
+        db.commit()
+        return cursor.lastrowid
+
+    @staticmethod
+    def get_favourite_song_ids(user_id: int) -> List[int]:
+        """Get all song IDs saved in user's default Favourites playlist."""
+        fav_id = PlaylistModel.get_or_create_favourites(user_id)
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute(
+            "SELECT song_id FROM playlist_songs WHERE playlist_id = ? ORDER BY position ASC, added_at DESC;",
+            (fav_id,)
+        )
+        return [row["song_id"] for row in cursor.fetchall()]
+
+    @staticmethod
+    def toggle_favourite(user_id: int, song_id: int) -> bool:
+        """
+        Add or remove song from Favourites playlist.
+        Returns True if now favorited, False if unfavorited.
+        """
+        fav_id = PlaylistModel.get_or_create_favourites(user_id)
+        if PlaylistModel.is_song_in_playlist(fav_id, song_id):
+            PlaylistModel.remove_song(fav_id, song_id)
+            return False
+        else:
+            PlaylistModel.add_song(fav_id, song_id)
+            return True
 
     @staticmethod
     def create(user_id: int, name: str) -> int:

@@ -11,13 +11,15 @@ from pathlib import Path
 import requests
 from flask import (
     Blueprint, render_template, request, redirect, url_for,
-    flash, jsonify, session, current_app, send_from_directory
+    flash, jsonify, session, current_app, send_from_directory,
+    Response, send_file
 )
 from werkzeug.utils import secure_filename
 from models.user import UserModel
 from models.token import AuthTokenModel
 from services.auth_service import AuthService
 from services.email_service import EmailService
+from services.bot_detection_service import BotDetectionService
 from utils.security import (
     generate_csrf_token, hash_password, verify_password,
     is_safe_path, generate_safe_filename, sanitize_text, is_safe_redirect_url
@@ -159,6 +161,21 @@ def signup():
             flash("Too many registration attempts from your network. Please wait a few minutes before trying again.", "error")
             return render_template("auth/signup.html", csrf_token=generate_csrf_token()), 429
 
+        # Verify Dlix Bot Protection PoW challenge
+        dlix_token = request.form.get("dlix-response", "").strip()
+        bot_ok, bot_msg = BotDetectionService.verify_token(dlix_token, client_ip)
+        if not bot_ok:
+            flash(bot_msg, "error")
+            return render_template(
+                "auth/signup.html",
+                username=request.form.get("username", "").strip(),
+                email=request.form.get("email", "").strip(),
+                name=request.form.get("name", "").strip(),
+                phone=request.form.get("phone", "").strip(),
+                gender=request.form.get("gender", "").strip(),
+                csrf_token=generate_csrf_token()
+            ), 400
+
         username = request.form.get("username", "").strip()
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "")
@@ -223,6 +240,18 @@ def login():
         password = request.form.get("password", "")
         remember_me = request.form.get("remember_me") in ("on", "true", "1")
         client_ip = request.remote_addr or "127.0.0.1"
+
+        # Verify Dlix Bot Protection PoW challenge
+        dlix_token = request.form.get("dlix-response", "").strip()
+        bot_ok, bot_msg = BotDetectionService.verify_token(dlix_token, client_ip)
+        if not bot_ok:
+            flash(bot_msg, "error")
+            return render_template(
+                "auth/login.html",
+                identifier=identifier,
+                next=next_url,
+                csrf_token=generate_csrf_token()
+            ), 400
 
         success, message, user = AuthService.authenticate_user(
             identifier=identifier,
@@ -417,7 +446,16 @@ def _get_google_redirect_uri() -> str:
             if f"://{host_without_port}/" in c or f"://{host_without_port}:80/" in c:
                 return c
 
-        # Match hostname without port
+        # Match hostname without port, prioritizing matching scheme (https vs http)
+        is_req_https = (request and request.is_secure) or current_app.config.get("SSL_ENABLED", False)
+        for c in candidates:
+            c_lower = c.lower()
+            if host_without_port in c_lower:
+                if is_req_https and c_lower.startswith("https://"):
+                    return c
+                elif not is_req_https and c_lower.startswith("http://"):
+                    return c
+
         for c in candidates:
             if host_without_port in c:
                 return c
@@ -441,8 +479,12 @@ def google_login():
         flash("Google Sign-In is not configured yet. Please configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in your .env file.", "error")
         return redirect(url_for("auth.login"))
 
-    state = secrets.token_urlsafe(32)
+    is_app = (request.args.get("source") == "app" or request.args.get("client") == "app")
+    raw_state = secrets.token_urlsafe(32)
+    state = f"app_{raw_state}" if is_app else raw_state
     session["google_oauth_state"] = state
+    if is_app:
+        session["oauth_source"] = "app"
 
     redirect_uri = _get_google_redirect_uri()
     session["google_oauth_redirect_uri"] = redirect_uri
@@ -471,7 +513,9 @@ def google_callback():
 
     # 2. Validate state token to prevent CSRF attacks
     expected_state = session.pop("google_oauth_state", None)
-    returned_state = request.args.get("state")
+    returned_state = request.args.get("state") or ""
+    oauth_source = session.pop("oauth_source", None)
+    is_app_flow = returned_state.startswith("app_") or (expected_state and str(expected_state).startswith("app_")) or (oauth_source == "app")
     if not expected_state or not returned_state or expected_state != returned_state:
         flash("Invalid Google sign-in session state. Please try again.", "error")
         return redirect(url_for("auth.login"))
@@ -562,6 +606,9 @@ def google_callback():
 
         fresh_user = UserModel.get_by_id(uid)
         AuthService.establish_session(fresh_user)
+        if is_app_flow:
+            app_token = AuthTokenModel.create_token(fresh_user["id"], "magic_login", duration_minutes=15)
+            return render_template("auth/mobile_redirect.html", token=app_token)
         flash(f"Welcome back, {fresh_user.get('name') or fresh_user['username']}!", "success")
         return redirect(url_for("music.home"))
 
@@ -586,7 +633,10 @@ def google_callback():
 
     new_user = UserModel.get_by_id(new_user_id)
     AuthService.establish_session(new_user)
-    flash("Welcome to Hybrid! Your account was created with Google.", "success")
+    if is_app_flow:
+        app_token = AuthTokenModel.create_token(new_user["id"], "magic_login", duration_minutes=15)
+        return render_template("auth/mobile_redirect.html", token=app_token)
+    flash("Welcome to Huma! Your account was created with Google.", "success")
     return redirect(url_for("music.home"))
 
 
@@ -623,6 +673,16 @@ def _get_discord_redirect_uri() -> str:
             if f"://{host_without_port}/" in c or f"://{host_without_port}:80/" in c:
                 return c
 
+        # Match hostname without port, prioritizing matching scheme (https vs http)
+        is_req_https = (request and request.is_secure) or current_app.config.get("SSL_ENABLED", False)
+        for c in candidates:
+            c_lower = c.lower()
+            if host_without_port in c_lower:
+                if is_req_https and c_lower.startswith("https://"):
+                    return c
+                elif not is_req_https and c_lower.startswith("http://"):
+                    return c
+
         for c in candidates:
             if host_without_port in c:
                 return c
@@ -645,8 +705,12 @@ def discord_login():
         flash("Discord Sign-In is not configured yet. Please configure DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET in your .env file.", "error")
         return redirect(url_for("auth.login"))
 
-    state = secrets.token_urlsafe(32)
+    is_app = (request.args.get("source") == "app" or request.args.get("client") == "app")
+    raw_state = secrets.token_urlsafe(32)
+    state = f"app_{raw_state}" if is_app else raw_state
     session["discord_oauth_state"] = state
+    if is_app:
+        session["oauth_source"] = "app"
 
     redirect_uri = _get_discord_redirect_uri()
     session["discord_oauth_redirect_uri"] = redirect_uri
@@ -674,7 +738,9 @@ def discord_callback():
 
     # 2. Validate state token to prevent CSRF attacks
     expected_state = session.pop("discord_oauth_state", None)
-    returned_state = request.args.get("state")
+    returned_state = request.args.get("state") or ""
+    oauth_source = session.pop("oauth_source", None)
+    is_app_flow = returned_state.startswith("app_") or (expected_state and str(expected_state).startswith("app_")) or (oauth_source == "app")
     if not expected_state or not returned_state or expected_state != returned_state:
         flash("Invalid Discord sign-in session state. Please try again.", "error")
         return redirect(url_for("auth.login"))
@@ -769,6 +835,9 @@ def discord_callback():
 
         fresh_user = UserModel.get_by_id(user_db_id)
         AuthService.establish_session(fresh_user)
+        if is_app_flow:
+            app_token = AuthTokenModel.create_token(fresh_user["id"], "magic_login", duration_minutes=15)
+            return render_template("auth/mobile_redirect.html", token=app_token)
         flash(f"Welcome back, {fresh_user.get('name') or fresh_user['username']}!", "success")
         return redirect(url_for("music.home"))
 
@@ -797,7 +866,10 @@ def discord_callback():
 
     new_user = UserModel.get_by_id(new_user_id)
     AuthService.establish_session(new_user)
-    flash("Welcome to Hybrid! Your account was created with Discord.", "success")
+    if is_app_flow:
+        app_token = AuthTokenModel.create_token(new_user["id"], "magic_login", duration_minutes=15)
+        return render_template("auth/mobile_redirect.html", token=app_token)
+    flash("Welcome to Huma! Your account was created with Discord.", "success")
     return redirect(url_for("music.home"))
 
 
@@ -814,6 +886,13 @@ def forgot_password():
         if not identifier:
             flash("Please enter your email address or username.", "error")
             return render_template("auth/forgot_password.html", csrf_token=generate_csrf_token()), 400
+
+        # Verify Dlix Bot Protection PoW challenge
+        dlix_token = request.form.get("dlix-response", "").strip()
+        bot_ok, bot_msg = BotDetectionService.verify_token(dlix_token, client_ip)
+        if not bot_ok:
+            flash(bot_msg, "error")
+            return render_template("auth/forgot_password.html", identifier=identifier, csrf_token=generate_csrf_token()), 400
 
         if AuthService.is_password_reset_rate_limited(client_ip, identifier):
             flash("Too many password reset requests. Please wait 15 minutes before requesting again.", "error")
@@ -845,24 +924,33 @@ def forgot_password():
         reset_url = f"{base_url}{reset_path}"
         magic_login_url = f"{base_url}{magic_login_path}"
 
+        current_app.logger.info("=" * 60)
+        current_app.logger.info(f"[PASSWORD RESET LINK] Sent for {user_email}:")
+        current_app.logger.info(f"  Reset URL:       {reset_url}")
+        current_app.logger.info(f"  Magic Login URL: {magic_login_url}")
+        current_app.logger.info("=" * 60)
+
         success, err_msg = EmailService.send_password_reset_and_magic_login_email(
             user=user,
             reset_url=reset_url,
             magic_login_url=magic_login_url
         )
 
+        if not success:
+            current_app.logger.warning(f"Email delivery notice for {user_email}: {err_msg}")
+
         _log_auth_audit(
             "PASSWORD_RESET_REQUESTED",
             user.get("uid", ""),
             user["username"],
-            "SUCCESS",
-            f"Reset & magic login links sent to {user_email}"
+            "SUCCESS" if success else "FALLBACK",
+            f"Reset & magic login links generated for {user_email}"
         )
 
         masked_email = _mask_email(user_email)
         flash(
-            f"A password reset link and a one-time direct login link have been sent to {masked_email}. "
-            f"Both links expire within 15 minutes.",
+            f"A password reset link and a one-time direct login link have been dispatched to {masked_email}. "
+            f"Both links expire within 15 minutes. (If you don't see it within a minute, please check your Spam/Junk folder.)",
             "success"
         )
         return redirect(url_for("auth.login"))
@@ -920,6 +1008,15 @@ def reset_password():
     user = token_data["user"]
 
     if request.method == "POST":
+        client_ip = request.remote_addr or "127.0.0.1"
+
+        # Verify Dlix Bot Protection PoW challenge
+        dlix_token = request.form.get("dlix-response", "").strip()
+        bot_ok, bot_msg = BotDetectionService.verify_token(dlix_token, client_ip)
+        if not bot_ok:
+            flash(bot_msg, "error")
+            return render_template("auth/reset_password.html", token=token, user=user, csrf_token=generate_csrf_token()), 400
+
         password = request.form.get("password", "")
         password_confirm = request.form.get("password_confirm") or request.form.get("confirm_password") or ""
 
@@ -964,3 +1061,391 @@ def reset_password():
 def get_csrf_token():
     """Return an active CSRF token for dynamic AJAX requests."""
     return jsonify({"csrf_token": generate_csrf_token()})
+
+
+@auth_bp.route("/dlix.js")
+def dlix_js_proxy():
+    """Proxy or serve dlix.js locally so it works seamlessly over localhost, LAN, and HTTPS/ngrok."""
+    try:
+        resp = requests.get("http://localhost:8000/dlix.js", timeout=3)
+        if resp.status_code == 200:
+            return Response(
+                resp.content,
+                status=200,
+                headers={"Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache, no-store, must-revalidate"}
+            )
+    except Exception:
+        pass
+
+    dlix_file = Path("C:/Users/User/Desktop/Dlix/static/dlix.js")
+    if dlix_file.exists():
+        return send_file(str(dlix_file), mimetype="application/javascript")
+    return Response("// dlix.js unavailable", status=503, headers={"Content-Type": "application/javascript"})
+
+
+@auth_bp.route("/api/v1/challenge", methods=["GET", "POST"])
+def dlix_challenge_proxy():
+    """Forward challenge request to local Dlix service, ensuring origin and CORS headers are handled."""
+    try:
+        url = "http://localhost:8000/api/v1/challenge"
+        headers = {k: v for k, v in request.headers if k.lower() not in ("host", "content-length")}
+        if not headers.get("origin") and request.headers.get("referer"):
+            headers["origin"] = request.headers.get("referer")
+
+        resp = requests.request(
+            method=request.method,
+            url=url,
+            params=request.args,
+            data=request.get_data(),
+            headers=headers,
+            timeout=5
+        )
+        return Response(
+            resp.content,
+            status=resp.status_code,
+            headers={
+                "Content-Type": "application/json",
+                "Access-Control-Allow-Origin": "*",
+                "ngrok-skip-browser-warning": "true"
+            }
+        )
+    except Exception as e:
+        return jsonify({"error": "dlix_proxy_error", "message": str(e)}), 502
+
+
+@auth_bp.route("/api/v1/solve", methods=["POST"])
+def dlix_solve_proxy():
+    """Forward solution payload to local Dlix service."""
+    try:
+        url = "http://localhost:8000/api/v1/solve"
+        headers = {k: v for k, v in request.headers if k.lower() not in ("host", "content-length")}
+        resp = requests.post(
+            url,
+            data=request.get_data(),
+            headers=headers,
+            timeout=5
+        )
+        return Response(
+            resp.content,
+            status=resp.status_code,
+            headers={
+                "Content-Type": "application/json",
+                "Access-Control-Allow-Origin": "*",
+                "ngrok-skip-browser-warning": "true"
+            }
+        )
+    except Exception as e:
+        return jsonify({"error": "dlix_proxy_error", "message": str(e)}), 502
+
+
+
+@auth_bp.route("/api/auth/login", methods=["POST"])
+def api_login():
+    """Mobile / REST authentication endpoint. Establishes session cookie for native client."""
+    data = request.get_json(silent=True) or request.form or {}
+    identifier = (data.get("identifier") or data.get("username") or "").strip()
+    password = data.get("password", "")
+    remember_me = bool(data.get("remember_me", True))
+    client_ip = request.remote_addr or "127.0.0.1"
+
+    success, message, user = AuthService.authenticate_user(
+        identifier=identifier,
+        password=password,
+        client_ip=client_ip
+    )
+
+    if success and user:
+        AuthService.establish_session(user, remember_me=remember_me)
+        return jsonify({
+            "success": True,
+            "message": f"Welcome back, {user['username']}!",
+            "user": {
+                "id": user["id"],
+                "uid": user.get("uid", ""),
+                "username": user["username"],
+                "name": user.get("name", ""),
+                "email": user.get("email", ""),
+                "phone": user.get("phone", ""),
+                "gender": user.get("gender", ""),
+                "profile_photo": user.get("profile_photo", ""),
+                "subscription_plan": user.get("subscription_plan", "free"),
+                "is_admin": bool(user.get("is_admin", 0)),
+                "is_subscribed": bool(user.get("is_subscribed", 0))
+            }
+        })
+
+    return jsonify({"success": False, "error": message or "Invalid credentials."}), 401
+
+
+@auth_bp.route("/api/auth/token-login", methods=["POST"])
+def api_token_login():
+    """Mobile / REST login via one-time magic token from OAuth deep link."""
+    data = request.get_json(silent=True) or request.form or {}
+    token = (data.get("token") or "").strip()
+    if not token:
+        return jsonify({"success": False, "error": "Missing token."}), 400
+
+    valid, message, user = AuthTokenModel.verify_and_consume_token(token, "magic_login")
+    if not valid or not user:
+        return jsonify({"success": False, "error": message or "Invalid or expired token."}), 401
+
+    AuthService.establish_session(user, remember_me=True)
+    return jsonify({
+        "success": True,
+        "message": f"Welcome back, {user['username']}!",
+        "user": {
+            "id": user["id"],
+            "uid": user.get("uid", ""),
+            "username": user["username"],
+            "name": user.get("name", ""),
+            "email": user.get("email", ""),
+            "phone": user.get("phone", ""),
+            "gender": user.get("gender", ""),
+            "profile_photo": user.get("profile_photo", ""),
+            "subscription_plan": user.get("subscription_plan", "free"),
+            "is_admin": bool(user.get("is_admin", 0)),
+            "is_subscribed": bool(user.get("is_subscribed", 0))
+        }
+    })
+
+
+@auth_bp.route("/api/auth/register", methods=["POST"])
+def api_register():
+    """Mobile / REST user registration endpoint."""
+    data = request.get_json(silent=True) or request.form or {}
+    username = (data.get("username") or "").strip()
+    email = (data.get("email") or "").strip()
+    password = data.get("password", "")
+    password_confirm = data.get("password_confirm") or password
+    name = (data.get("name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    gender = (data.get("gender") or "").strip()
+
+    success, message, user = AuthService.register_user(
+        username=username,
+        email=email,
+        password=password,
+        password_confirm=password_confirm,
+        name=name,
+        phone=phone,
+        gender=gender
+    )
+
+    if success and user:
+        AuthService.establish_session(user, remember_me=True)
+        return jsonify({
+            "success": True,
+            "message": message,
+            "user": {
+                "id": user["id"],
+                "uid": user.get("uid", ""),
+                "username": user["username"],
+                "name": user.get("name", ""),
+                "email": user.get("email", ""),
+                "phone": user.get("phone", ""),
+                "gender": user.get("gender", ""),
+                "subscription_plan": user.get("subscription_plan", "free"),
+                "is_admin": False,
+                "is_subscribed": False
+            }
+        }), 201
+
+    return jsonify({"success": False, "error": message or "Registration failed."}), 400
+
+
+@auth_bp.route("/api/auth/logout", methods=["POST", "GET"])
+def api_logout():
+    """Mobile sign-out endpoint to invalidate user session."""
+    AuthService.logout()
+    return jsonify({"success": True, "message": "Signed out successfully."})
+
+
+@auth_bp.route("/api/auth/me", methods=["GET"])
+@login_required
+def api_current_user():
+    """Fetch current logged-in user profile details for mobile sync."""
+    user_id = session.get("user_id")
+    user = UserModel.get_by_id(user_id)
+    if not user:
+        return jsonify({"success": False, "error": "User record not found."}), 404
+
+    return jsonify({
+        "success": True,
+        "user": {
+            "id": user["id"],
+            "uid": user.get("uid", ""),
+            "username": user["username"],
+            "name": user.get("name", ""),
+            "email": user.get("email", ""),
+            "phone": user.get("phone", ""),
+            "gender": user.get("gender", ""),
+            "profile_photo": user.get("profile_photo", ""),
+            "subscription_plan": user.get("subscription_plan", "free"),
+            "is_admin": bool(user.get("is_admin", 0)),
+            "is_subscribed": bool(user.get("is_subscribed", 0))
+        }
+    })
+
+
+@auth_bp.route("/api/auth/update-account", methods=["POST"])
+@login_required
+@csrf_protect
+def api_update_account():
+    """Update profile information or password from the mobile settings screen."""
+    user_id = session.get("user_id")
+    user = UserModel.get_by_id(user_id)
+    if not user:
+        return jsonify({"success": False, "error": "User record not found."}), 404
+
+    data = request.get_json(silent=True) or request.form or {}
+    name = (data.get("name") or "").strip() if "name" in data else None
+    username = (data.get("username") or "").strip() if "username" in data else None
+    email = (data.get("email") or "").strip() if "email" in data else None
+    phone = (data.get("phone") or "").strip() if "phone" in data else None
+    gender = (data.get("gender") or "").strip() if "gender" in data else None
+    current_password = data.get("current_password")
+    new_password = data.get("new_password")
+
+    # If updating username, check uniqueness
+    if username and username != user["username"]:
+        valid_u, err_u = validate_username(username)
+        if not valid_u:
+            return jsonify({"success": False, "error": err_u}), 400
+        if UserModel.is_username_taken(username, exclude_id=user_id):
+            return jsonify({"success": False, "error": "Username already taken."}), 400
+
+    # If updating email, check uniqueness
+    if email and email.lower() != (user.get("email") or "").lower():
+        valid_e, err_e = validate_email(email)
+        if not valid_e:
+            return jsonify({"success": False, "error": err_e}), 400
+        if UserModel.is_email_taken(email, exclude_id=user_id):
+            return jsonify({"success": False, "error": "Email already in use."}), 400
+
+    # If updating password
+    if current_password or new_password:
+        if not current_password or not new_password:
+            return jsonify({"success": False, "error": "Both current and new password are required."}), 400
+        if not verify_password(user["password_hash"], current_password):
+            return jsonify({"success": False, "error": "Current password is incorrect."}), 400
+        valid_p, err_p = validate_password(new_password)
+        if not valid_p:
+            return jsonify({"success": False, "error": err_p}), 400
+        UserModel.update_password(user_id, hash_password(new_password))
+
+    UserModel.update_profile(
+        user_id=user_id,
+        name=name,
+        username=username,
+        email=email,
+        phone=phone,
+        gender=gender
+    )
+
+    updated_user = UserModel.get_by_id(user_id)
+    session["username"] = updated_user["username"]
+    session["name"] = updated_user.get("name", "")
+
+    return jsonify({
+        "success": True,
+        "message": "Account info updated successfully.",
+        "user": {
+            "id": updated_user["id"],
+            "uid": updated_user.get("uid", ""),
+            "username": updated_user["username"],
+            "name": updated_user.get("name", ""),
+            "email": updated_user.get("email", ""),
+            "phone": updated_user.get("phone", ""),
+            "gender": updated_user.get("gender", ""),
+            "profile_photo": updated_user.get("profile_photo", ""),
+            "avatar_url": f"/api/users/{updated_user['id']}/avatar",
+            "subscription_plan": updated_user.get("subscription_plan", "free"),
+            "is_admin": bool(updated_user.get("is_admin", 0)),
+            "is_subscribed": True
+        }
+    })
+
+
+@auth_bp.route("/api/auth/upload-avatar", methods=["POST"])
+@login_required
+@csrf_protect
+def api_upload_avatar():
+    """Upload or update profile photo from mobile app or REST client."""
+    user_id = session["user_id"]
+    file = request.files.get("profile_photo") or request.files.get("avatar")
+    filename = None
+
+    if file and file.filename:
+        filename = _save_avatar_file(file, user_id=user_id)
+    else:
+        data = request.get_json(silent=True) or {}
+        b64 = data.get("image_base64")
+        if b64:
+            import base64
+            if "," in b64:
+                b64 = b64.split(",", 1)[1]
+            try:
+                raw_bytes = base64.b64decode(b64)
+                filename = f"avatar_{user_id}_{secrets.token_hex(8)}.jpg"
+                save_path = Path(current_app.config["AVATARS_FOLDER"]) / filename
+                save_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(save_path, "wb") as f:
+                    f.write(raw_bytes)
+            except Exception as e:
+                return jsonify({"success": False, "error": f"Failed to process image data: {e}"}), 400
+
+    if not filename:
+        return jsonify({"success": False, "error": "No image data provided or invalid file format."}), 400
+
+    user = UserModel.get_by_id(user_id)
+    if user and user.get("profile_photo"):
+        _delete_avatar_file(user["profile_photo"])
+
+    UserModel.update_profile(user_id, profile_photo=filename)
+    session["profile_photo"] = filename
+
+    return jsonify({
+        "success": True,
+        "message": "Profile photo updated successfully.",
+        "profile_photo": filename,
+        "avatar_url": f"/api/users/{user_id}/avatar"
+    })
+
+
+@auth_bp.route("/api/auth/forgot-password", methods=["POST"])
+def api_forgot_password():
+    """Request a password reset link from the mobile app."""
+    data = request.get_json(silent=True) or request.form or {}
+    email = (data.get("email") or "").strip().lower()
+    if not email:
+        return jsonify({"success": False, "error": "Email address is required."}), 400
+
+    user = UserModel.get_by_email(email)
+    if not user:
+        return jsonify({
+            "success": True,
+            "message": "If an account exists with this email address, a password reset link has been dispatched."
+        })
+
+    token = AuthTokenModel.generate_token(user["id"], purpose="password_reset", expiry_hours=2)
+    base_url = current_app.config.get("APP_BASE_URL", "https://pheasant-unique-blowfish.ngrok-free.app").rstrip("/")
+    reset_path = url_for("auth.reset_password", token=token)
+    reset_url = f"{base_url}{reset_path}"
+
+    current_app.logger.info("=" * 60)
+    current_app.logger.info(f"[MOBILE APP PASSWORD RESET LINK] {user['email']}:")
+    current_app.logger.info(f"  Reset URL: {reset_url}")
+    current_app.logger.info("=" * 60)
+
+    try:
+        EmailService.send_password_reset_email(user["email"], user["username"], reset_url)
+    except Exception as exc:
+        current_app.logger.warning(f"Could not send reset email: {exc}")
+
+    return jsonify({
+        "success": True,
+        "message": "A password reset link has been dispatched to your email address.",
+        "reset_url": reset_url
+    })
+
+

@@ -3,7 +3,8 @@ Playlists routes for creating, viewing, renaming, deleting playlists,
 and managing playlist tracks (adding, removing, reordering).
 """
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session, abort, current_app
+from database.connection import get_db
 from models.playlist import PlaylistModel
 from models.song import SongModel
 from utils.decorators import login_required, csrf_protect
@@ -48,6 +49,15 @@ def view_playlist(playlist_id: int):
         all_user_songs=all_user_songs,
         csrf_token=generate_csrf_token()
     )
+
+
+@playlists_bp.route("/api/playlists", methods=["GET"])
+@login_required
+def list_user_playlists_api():
+    """List all playlists for the logged-in user in JSON format."""
+    user_id = session["user_id"]
+    playlists = PlaylistModel.list_by_user(user_id)
+    return jsonify({"success": True, "playlists": playlists})
 
 
 @playlists_bp.route("/api/playlists", methods=["POST"])
@@ -226,6 +236,10 @@ def get_playlist_tracks_json(playlist_id: int):
     PlaylistModel.record_play(playlist_id)
 
     tracks = PlaylistModel.get_songs(playlist_id)
+    for s in tracks:
+        s["stream_url"] = f"/api/songs/{s['id']}/audio"
+        s["cover_art_url"] = f"/api/songs/{s['id']}/cover"
+        s["has_lyrics"] = bool(s.get("lyrics"))
     return jsonify({"success": True, "tracks": tracks, "playlist_name": playlist["name"]})
 
 
@@ -243,3 +257,74 @@ def record_playlist_play(playlist_id: int):
 
     PlaylistModel.record_play(playlist_id)
     return jsonify({"success": True})
+
+
+@playlists_bp.route("/api/favorites/toggle", methods=["POST"])
+@login_required
+@csrf_protect
+def api_toggle_favorite():
+    """Toggle a song inside the user's default 'Favourites' playlist."""
+    user_id = session["user_id"]
+    data = request.get_json(silent=True) or request.form or {}
+    raw_song_id = data.get("song_id") or data.get("id")
+    if not raw_song_id:
+        return jsonify({"success": False, "error": "Song ID required"}), 400
+
+    clean_id = str(raw_song_id).strip()
+    if clean_id.startswith("song_"):
+        clean_id = clean_id[5:]
+
+    song_id = None
+    try:
+        song_id = int(clean_id)
+    except (ValueError, TypeError):
+        pass
+
+    if song_id is None:
+        clean_vid = clean_id[3:] if clean_id.startswith("yt_") else clean_id
+        db = get_db()
+        cur = db.cursor()
+        cur.execute("SELECT id FROM songs WHERE source_url LIKE ? OR original_filename LIKE ? LIMIT 1;", (f"%{clean_vid}%", f"%{clean_vid}%"))
+        row = cur.fetchone()
+        if row:
+            song_id = row["id"]
+        else:
+            try:
+                from services.youtube_service import YouTubeService
+                yt_url = f"https://www.youtube.com/watch?v={clean_vid}"
+                fav_id = PlaylistModel.get_or_create_favourites(user_id)
+                success, msg, song = YouTubeService.import_from_url(
+                    url=yt_url,
+                    owner_id=user_id,
+                    target_playlist_id=fav_id
+                )
+                if success and song:
+                    return jsonify({
+                        "success": True,
+                        "favorited": True,
+                        "song_id": song["id"],
+                        "playlist_id": fav_id,
+                        "message": "Added to Favourites"
+                    })
+            except Exception as e:
+                current_app.logger.warning(f"Could not auto-import favorite youtube track: {e}")
+            return jsonify({"success": False, "error": "Invalid Song ID"}), 400
+
+    is_favorited = PlaylistModel.toggle_favourite(user_id, song_id)
+    fav_id = PlaylistModel.get_or_create_favourites(user_id)
+    return jsonify({
+        "success": True,
+        "favorited": is_favorited,
+        "song_id": song_id,
+        "playlist_id": fav_id,
+        "message": "Added to Favourites" if is_favorited else "Removed from Favourites"
+    })
+
+
+@playlists_bp.route("/api/favorites/ids", methods=["GET"])
+@login_required
+def api_favorite_ids():
+    """Get list of song IDs in user's 'Favourites' playlist."""
+    user_id = session["user_id"]
+    ids = PlaylistModel.get_favourite_song_ids(user_id)
+    return jsonify({"success": True, "favorite_ids": ids})

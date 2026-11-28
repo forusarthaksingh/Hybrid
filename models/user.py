@@ -12,7 +12,7 @@ from database.connection import get_db
 USER_FIELDS = (
     "id, uid, username, email, password_hash, name, phone, gender, "
     "profile_photo, google_id, discord_id, subscription_plan, is_admin, "
-    "is_subscribed, is_active, created_at, updated_at"
+    "is_subscribed, is_active, session_version, created_at, updated_at"
 )
 
 
@@ -382,11 +382,17 @@ class UserModel:
 
     @staticmethod
     def has_unlimited_storage(user_id: int) -> bool:
-        """Check if user has unlimited storage (admins and subscribed users)."""
+        """Check if user has unlimited storage entitlement (subscribed, admin, or free app mode)."""
+        from flask import current_app
+        try:
+            if current_app.config.get("FREE_APP_MODE", True):
+                return True
+        except Exception:
+            pass
         user = UserModel.get_by_id(user_id)
         if not user:
             return False
-        return bool(user.get("is_admin", 0) or user.get("is_subscribed", 0))
+        return bool(user.get("is_admin")) or bool(user.get("is_subscribed")) or (user.get("subscription_plan") in ("plan_59", "plan_129"))
 
     @staticmethod
     def count_all() -> int:
@@ -441,3 +447,51 @@ class UserModel:
         else:
             cursor.execute("SELECT 1 FROM users WHERE email = ?;", (email.strip().lower(),))
         return cursor.fetchone() is not None
+
+    @staticmethod
+    def bump_session_version(user_id_or_uid: Any) -> int:
+        """Increment user's session_version to instantly force logout across all logged-in devices."""
+        db = get_db()
+        cursor = db.cursor()
+        val_str = str(user_id_or_uid).strip()
+        if val_str.isdigit() and len(val_str) == 10:
+            cursor.execute("UPDATE users SET session_version = COALESCE(session_version, 1) + 1 WHERE uid = ?;", (val_str,))
+            cursor.execute("SELECT session_version FROM users WHERE uid = ?;", (val_str,))
+        else:
+            cursor.execute("UPDATE users SET session_version = COALESCE(session_version, 1) + 1 WHERE id = ?;", (int(val_str),))
+            cursor.execute("SELECT session_version FROM users WHERE id = ?;", (int(val_str),))
+        row = cursor.fetchone()
+        db.commit()
+        return row[0] if row else 1
+
+    @staticmethod
+    def direct_override(uid: str, overrides: Dict[str, Any]) -> Tuple[bool, str]:
+        """Direct database overrides for internal metrics, subscriptions, and status."""
+        user = UserModel.get_by_uid(uid)
+        if not user:
+            return False, f"User not found with 10-digit UID '{uid}'."
+        allowed_fields = {
+            "subscription_plan": str,
+            "is_active": int,
+            "is_subscribed": int,
+            "name": str,
+            "email": str,
+            "phone": str,
+            "gender": str
+        }
+        updates = []
+        params = []
+        for key, val in overrides.items():
+            if key in allowed_fields:
+                updates.append(f"{key} = ?")
+                params.append(allowed_fields[key](val))
+        if not updates:
+            return False, "No valid override parameters provided."
+        updates.append("updated_at = CURRENT_TIMESTAMP")
+        params.append(user["id"])
+        sql = f"UPDATE users SET {', '.join(updates)} WHERE id = ?;"
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute(sql, tuple(params))
+        db.commit()
+        return True, f"Successfully applied database overrides to UID {uid}."

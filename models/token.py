@@ -66,6 +66,14 @@ class AuthTokenModel:
         db.commit()
         return raw_token
 
+    @classmethod
+    def generate_token(cls, user_id: int, purpose: str = "password_reset", expiry_hours: int = 2) -> str:
+        """
+        Alias for create_token for compatibility with mobile and API consumers.
+        Converts expiry_hours to duration_minutes.
+        """
+        return cls.create_token(user_id=user_id, token_type=purpose, duration_minutes=int(expiry_hours * 60))
+
     @staticmethod
     def verify_token_peek(raw_token: str, token_type: str) -> Tuple[bool, Optional[str], Optional[Dict[str, Any]]]:
         """

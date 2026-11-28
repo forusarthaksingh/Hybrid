@@ -48,24 +48,17 @@ SUBSCRIPTION_PLANS = {
 
 @subscription_bp.route("/", methods=["GET"])
 @subscription_bp.route("/plans", methods=["GET"])
+@login_required
 def plans():
-    """Display available subscription tiers and compare features."""
+    """All plans are free and unlimited by default."""
+    from flask import current_app
+    if current_app.config.get("FREE_APP_MODE", True):
+        flash("Hybrid Music is completely free for everyone with unlimited streaming and storage!", "info")
+        return redirect(url_for("music.home"))
     user_id = session.get("user_id")
-    current_plan = "free"
-    user_record = None
-
-    if user_id:
-        user_record = UserModel.get_by_id(user_id)
-        if user_record:
-            current_plan = user_record.get("subscription_plan", "free")
-
-    return render_template(
-        "subscription/plans.html",
-        plans=SUBSCRIPTION_PLANS,
-        current_plan=current_plan,
-        user=user_record,
-        csrf_token=generate_csrf_token()
-    )
+    user = UserModel.get_by_id(user_id) if user_id else None
+    csrf_token = generate_csrf_token()
+    return render_template("subscription/plans.html", plans=SUBSCRIPTION_PLANS, user=user, csrf_token=csrf_token)
 
 
 @subscription_bp.route("/select", methods=["POST"])

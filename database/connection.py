@@ -66,12 +66,18 @@ def db_transaction(db: Optional[sqlite3.Connection] = None):
         raise
 
 
+_INITIALIZED_DBS: set[str] = set()
+
+
 def init_database(app: Flask) -> None:
     """
     Automatically initializes the SQLite database, creates required folders,
     executes schema.sql, creates tables/indexes, and bootstraps the initial admin account.
     """
     db_path = Path(app.config["DATABASE_PATH"])
+    canonical_db_key = str(db_path.resolve()) if db_path.exists() else str(db_path)
+    if canonical_db_key in _INITIALIZED_DBS:
+        return
     upload_audio = Path(app.config["UPLOAD_FOLDER"])
     upload_covers = Path(app.config["COVERS_FOLDER"])
     upload_avatars = Path(app.config.get("AVATARS_FOLDER", app.config["BASE_DIR"] / "uploads/avatars"))
@@ -138,6 +144,9 @@ def init_database(app: Flask) -> None:
         if "uid" not in existing_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN uid TEXT;")
             conn.commit()
+        if "session_version" not in existing_cols:
+            cursor.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1;")
+            conn.commit()
 
         # Backfill 10-digit numeric UID for any existing accounts without one
         cursor.execute("SELECT id FROM users WHERE uid IS NULL OR uid = '';")
@@ -179,6 +188,71 @@ def init_database(app: Flask) -> None:
         """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listening_history_user ON listening_history(user_id, played_at DESC);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_listening_history_song ON listening_history(song_id);")
+        conn.commit()
+
+        # Automatic schema migration: ensure system_notifications table exists
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS system_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_type TEXT NOT NULL DEFAULT 'all',
+                target_value TEXT DEFAULT '',
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                level TEXT NOT NULL DEFAULT 'info',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+
+        # Automatic schema migration: ensure admin_audit_logs table exists
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS admin_audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                admin_id INTEGER,
+                admin_username TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target_uid TEXT DEFAULT '',
+                command TEXT DEFAULT '',
+                details TEXT DEFAULT '',
+                ip_address TEXT DEFAULT '',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit_logs(created_at DESC);")
+
+        # Automatic schema migration: ensure recommendation_overrides table exists
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS recommendation_overrides (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_type TEXT NOT NULL CHECK (target_type IN ('track', 'artist', 'genre')),
+                target_value TEXT NOT NULL,
+                weight_multiplier REAL NOT NULL DEFAULT 1.0,
+                notes TEXT DEFAULT '',
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+
+        # Automatic schema migration: ensure feature_flags table exists
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS feature_flags (
+                key TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                is_enabled INTEGER NOT NULL DEFAULT 1,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        default_flags = [
+            ("spatial_audio", "Spatial 3D Audio", "Spatial liquid audio rendering engine", 1),
+            ("hifi_streaming", "Hi-Fi 320kbps Audio", "High fidelity lossless audio playback", 1),
+            ("lyrics_karaoke", "Time-Synced Lyrics", "Synchronized karaoke style captions", 1),
+            ("live_monitoring", "Live Stream Telemetry", "Real-time user listening monitoring", 1),
+            ("ai_recommendations", "Smart Audio Overrides", "Algorithmic discovery weight adjustments", 1),
+            ("backup_module", "Full System Backups", "Automated code and audio archiving", 1)
+        ]
+        cursor.executemany("""
+            INSERT OR IGNORE INTO feature_flags (key, name, description, is_enabled)
+            VALUES (?, ?, ?, ?);
+        """, default_flags)
         conn.commit()
 
         # Automatic schema migration: ensure auth_tokens table exists
@@ -250,6 +324,7 @@ def init_database(app: Flask) -> None:
             logger.info(f"Initial admin user '{admin_username}' successfully provisioned.")
 
         conn.commit()
+        _INITIALIZED_DBS.add(canonical_db_key)
         print("Application ready.")
         logger.info("Database initialization completed successfully.")
     finally:

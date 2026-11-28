@@ -51,6 +51,38 @@ class SongModel:
         return [dict(row) for row in rows]
 
     @staticmethod
+    def clean_title(title: str) -> str:
+        """Remove keywords 3D, 4D, Video and clean up punctuation/tags."""
+        if not title:
+            return ""
+        t = str(title)
+        # Remove bracketed video / audio tags
+        t = re.sub(r'(?i)[(\[]\s*(?:official\s+)?(?:music\s+)?video\s*[)\]]', '', t)
+        t = re.sub(r'(?i)[(\[]\s*(?:official\s+)?lyric\s+video\s*[)\]]', '', t)
+        t = re.sub(r'(?i)[(\[]\s*(?:hd|4k|8k)\s+video\s*[)\]]', '', t)
+        t = re.sub(r'(?i)[(\[]\s*(?:3d|4d)\s+(?:audio|sound)?\s*[)\]]', '', t)
+        # Remove trailing pipe video tags like "| Official Music Video", "| Video"
+        t = re.sub(r'(?i)\|\s*(?:official\s+)?(?:music\s+)?video\s*$', '', t)
+        t = re.sub(r'(?i)\s+official\s+video\s*$', '', t)
+        # Remove keywords 3D, 4D, Video (case-insensitive)
+        t = re.sub(r'(?i)\b(3D|4D|Video)\b', '', t)
+        # Clean up empty brackets or brackets containing only spaces/punctuation
+        t = re.sub(r'\(\s*[-:|,]?\s*\)', '', t)
+        t = re.sub(r'\[\s*[-:|,]?\s*\]', '', t)
+        # Clean up prefixes like "Full Video:" or "Official:"
+        t = re.sub(r'(?i)^\s*(?:full|official)?\s*:\s*', '', t)
+        # Clean up double separators
+        t = re.sub(r'\s*\|\s*\|\s*', ' | ', t)
+        t = re.sub(r'\s*-\s*-\s*', ' - ', t)
+        t = re.sub(r'\s*:\s*:\s*', ': ', t)
+        # Remove leading/trailing pipes, hyphens, colons
+        t = re.sub(r'^\s*[-|:]+\s*', '', t)
+        t = re.sub(r'\s*[-|:]+\s*$', '', t)
+        # Collapse whitespace
+        t = re.sub(r'\s{2,}', ' ', t)
+        return t.strip() or "Untitled Track"
+
+    @staticmethod
     def create(
         owner_id: int,
         title: str,
@@ -69,6 +101,8 @@ class SongModel:
         """Insert a new song record into the database, preventing duplicate inserts."""
         db = get_db()
         cursor = db.cursor()
+
+        cleaned_title = SongModel.clean_title(title)
 
         # Deduplicate if source_url is already present
         if source_url and source_url.strip():
@@ -91,7 +125,7 @@ class SongModel:
             """,
             (
                 owner_id,
-                title.strip() or "Untitled",
+                cleaned_title,
                 artist.strip() or "Unknown Artist",
                 album.strip() or "Unknown Album",
                 float(duration),
@@ -252,29 +286,30 @@ class SongModel:
 
     @classmethod
     def _is_word_typo(cls, q_word: str, target_word: str) -> bool:
-        """Verify if q_word is a legitimate small spelling error of target_word."""
+        """Verify if q_word is a genuine small spelling error of target_word."""
         if q_word == target_word:
             return True
         len_q = len(q_word)
         len_t = len(target_word)
-        if len_q <= 2 or len_t <= 2:
-            return q_word == target_word
-        if abs(len_q - len_t) > 2:
+        if len_q <= 3 or len_t <= 3:
+            return False
+        if abs(len_q - len_t) > 1:
+            return False
+        # First character must match for words of length <= 6 (e.g. 'ahora' vs 'zora' is rejected)
+        if len_q <= 6 and q_word[0] != target_word[0]:
             return False
 
         dist = cls._levenshtein_dist(q_word, target_word)
-        if len_q <= 4:
+        if len_q <= 9:
             return dist <= 1
-        elif len_q <= 8:
-            return dist <= 2
-        return dist <= 3
+        return dist <= 2
 
     @classmethod
     def _is_close_phrase_typo(cls, clean_q: str, clean_target: str) -> bool:
         """
         Verify if clean_q is a close phrase typo of clean_target.
         Requires all significant query words to match target words so unrelated
-        songs (e.g. 'Blue Eyes' vs 'Shape of You') NEVER falsely match!
+        songs (e.g. 'Montagem Ahora' vs 'Montagem Zora') NEVER falsely match!
         """
         if not clean_q or not clean_target:
             return False
@@ -283,23 +318,24 @@ class SongModel:
         if clean_q.replace(" ", "") == clean_target.replace(" ", ""):
             return True
 
-        # Check full string edit distance for single-phrase matches
-        q_len = len(clean_q)
-        t_len = len(clean_target)
-        if abs(q_len - t_len) <= 3 and q_len >= 5:
-            dist = cls._levenshtein_dist(clean_q, clean_target)
-            max_allowed = 1 if q_len <= 6 else (2 if q_len <= 12 else 3)
-            if dist <= max_allowed:
-                return True
-
         q_words = clean_q.split()
         t_words = clean_target.split()
         if not q_words or not t_words:
             return False
 
+        # If single-word query, check against each target word
+        if len(q_words) == 1:
+            qw = q_words[0]
+            if len(qw) <= 3:
+                return False
+            return any(cls._is_word_typo(qw, tw) for tw in t_words)
+
         significant_q = [w for w in q_words if w not in cls._STOP_WORDS]
         if not significant_q:
             significant_q = q_words
+
+        if len(t_words) < len(significant_q):
+            return False
 
         matched_indices = set()
         for qw in significant_q:
@@ -312,12 +348,7 @@ class SongModel:
             if not found:
                 return False
 
-        # If query has only 1 word, it must match a substantial word of length >= 4
-        if len(significant_q) == 1:
-            matched_word = [t_words[idx] for idx in matched_indices][0]
-            return len(matched_word) >= 4 and matched_word not in cls._STOP_WORDS
-
-        return True
+        return len(matched_indices) == len(significant_q)
 
     @classmethod
     def search_catalog(cls, query_text: str, limit: int = 20) -> List[Dict[str, Any]]:
