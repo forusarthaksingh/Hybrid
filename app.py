@@ -6,7 +6,6 @@ Supports both Production and Testing server modes via CLI flags:
   - Production Server: python app.py --prod   (Debug Disabled, Waitress Production WSGI)
   - Default (no flag): python app.py          (Debug Disabled, Production Server)
 """
-import ngrok
 import time
 import argparse
 import logging
@@ -25,22 +24,6 @@ from utils.security import apply_security_headers, generate_csrf_token
 from routes import auth_bp, music_bp, playlists_bp, admin_bp, errors_bp, subscription_bp
 
 
-def setup_ngrok_tunnel(port: int = 80):
-    """Optionally establish an ngrok public tunnel if credentials are configured in .env."""
-    authtoken = os.getenv("NGROK_AUTHTOKEN", "").strip()
-    domain = os.getenv("NGROK_DOMAIN", "").strip()
-    if not authtoken or "your-" in authtoken.lower():
-        return None
-    try:
-        kwargs = {"addr": port, "authtoken": authtoken}
-        if domain and "your-" not in domain.lower():
-            kwargs["domain"] = domain
-        listener = ngrok.forward(**kwargs)
-        print(f"[*] Public Ngrok Tunnel active: {listener.url()}")
-        return listener
-    except Exception as exc:
-        logging.getLogger("hybrid.app").warning(f"Could not initialize ngrok tunnel: {exc}")
-        return None
 
 
 def get_local_ip() -> str:
